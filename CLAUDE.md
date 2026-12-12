@@ -49,7 +49,7 @@ python ml.py train AAPL MSFT NVDA SPY ...
 python ml.py backfill --sp500
 python ml.py train --sp500
 
-# Warm the S3 option-chain cache manually (same script the hourly GH Action runs)
+# Warm the S3 option-chain cache manually (optional; needs S3_CACHE_BUCKET)
 python warm_s3_cache.py
 ```
 
@@ -57,9 +57,7 @@ Verify changes by running the app and hitting the relevant route/`/api/*`
 endpoint, plus the test suite.
 
 Deploying: the live Lightsail demo self-deploys — merging to `main` with green
-CI *is* the deploy (see Deployment below). Never deploy manually. Fly.io
-(`fly deploy --ha=false`) remains an alternate target; confirm with the user
-before running it.
+CI *is* the deploy (see Deployment below). Never deploy manually.
 
 ## Architecture
 
@@ -115,7 +113,7 @@ Supporting modules:
   below.
 - `s3_cache.py` — optional S3-backed option-chain cache; no-ops to SQLite
   `api_cache` when `S3_CACHE_BUCKET` is unset. `warm_s3_cache.py` is the
-  standalone GH-Action script (duplicates the S3 key layout — keep both in
+  standalone manual script (duplicates the S3 key layout — keep both in
   sync when changing keys).
 - `sp500.py` — live S&P 500 constituents + price backfill. Kept independent
   of `app.py` (importing app.py starts background warmer threads).
@@ -140,8 +138,8 @@ Supporting modules:
 5. **Option chains get their own path**: `get_cached_chain`/
    `get_cached_expirations` read S3 first (4h TTL), then SQLite `api_cache`,
    then live `yfinance` (written back to both), falling back to stale S3 →
-   stale SQLite → `None`. A GitHub Action (`.github/workflows/warm-cache.yml`)
-   runs `warm_s3_cache.py` hourly during market hours.
+   stale SQLite → `None`. The app re-warms chains itself on boot and every
+   4 hours.
 
 When changing fetch/cache behavior, preserve the "always render something"
 contract — every layer that can fail should fall through to the next rather
@@ -206,15 +204,7 @@ no deploy command to run from the repo — merge to `main` with green CI. After
 changing anything in `deploy/lightsail/`, reinstall it on the host (commands
 in the README's Deploy section).
 
-Fly.io remains a configured alternate target (`fly.toml`):
-`fly deploy --ha=false` — single-instance only, because SQLite has no
-multi-writer story. `fly.toml` sets `DB_PATH=/data/stocks.db` and
-`MODEL_PATH=/data/model.pkl`; `db.py`/`ml.py` read these from the
-environment, so the volume mount makes both survive redeploys. `model.pkl` is
-excluded from the Docker build context; train it once in place with
-`fly ssh console -C "python ml.py train ..."`.
-
-`render.yaml` exists as a further alternative but has no persistent disk —
+`render.yaml` exists as an alternative but has no persistent disk —
 SQLite and `model.pkl` are ephemeral there. API keys are optional everywhere
 and can be set via environment, `.env`, or the `/settings` page (which
 requires `SETTINGS_PASSWORD`, HTTP Basic). See `.env.example` for the full

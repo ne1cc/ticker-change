@@ -1,11 +1,8 @@
 """MODEL_PATH must be overridable via env var, the same way db.py's DB_PATH is.
 
-Without this, model.pkl has nowhere to live on Fly: it's excluded from the
-Docker build context (.dockerignore) and the app directory inside the
-container isn't on the persistent volume, so a model trained locally never
-reaches production and one trained via `fly ssh console` doesn't survive a
-redeploy. fly.toml points MODEL_PATH at /data/model.pkl -- the same mounted
-volume DB_PATH already uses -- so training once there persists it for good.
+The app directory inside the container is replaced on every deploy, so the
+Lightsail host points MODEL_PATH at /data/model.pkl, the mounted volume that
+also holds the database.
 """
 import importlib
 import os
