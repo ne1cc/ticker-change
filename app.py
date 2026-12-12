@@ -5231,7 +5231,7 @@ def raw_sec_filings_api(ticker):
 def _warm_options_cache(force=False):
     """Fetch and cache option chains for all tickers in the DB, in the background.
 
-    force=True (the EOD /api/warm-cache endpoint) bypasses cached chains first
+    force=True (the /api/warm-cache endpoint) bypasses cached chains first
     so the re-fetch captures the closing snapshot instead of re-serving a
     still-fresh mid-session cache. Even forced runs claim a short lock so
     scheduler retries can't stampede.
@@ -5575,7 +5575,7 @@ def _start_factor_warmer():
 
 @app.route('/api/warm-cache', methods=['POST'])
 def api_warm_cache():
-    """Trigger a forced EOD options-chain warm (see .github/workflows/warm-cache.yml).
+    """Trigger a forced EOD options-chain warm outside the 4-hour cycle.
 
     Requires WARM_CACHE_TOKEN in the environment, supplied by the caller as
     an Authorization: Bearer header (or ?token= fallback).
