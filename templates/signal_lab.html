@@ -63,7 +63,7 @@
         <h3 class="text-sm font-bold text-zinc-900 dark:text-zinc-100">Evaluated Alpha Signals Matrix</h3>
         <p class="text-xs text-zinc-400 mt-0.5">Rank IC, Newey-West HAC significance, decile spreads, and multiple-testing penalization.</p>
       </div>
-      <span class="text-xs font-mono text-zinc-400">As of {{ data.as_of }}</span>
+      <span class="text-xs font-mono text-zinc-400">{{ 'As of ' ~ data.as_of if data.as_of else 'First computation pending' }}</span>
     </div>
     <div class="overflow-x-auto sticky-first">
       <table class="w-full text-xs font-mono divide-y divide-zinc-200 dark:divide-zinc-800">
@@ -122,6 +122,10 @@
               <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-sans font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
                 <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
                 VALIDATED
+              </span>
+              {% elif s.status == 'pending' %}
+              <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-sans font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-400 border border-zinc-200 dark:border-zinc-700" title="{{ s.validation_reasons|join(', ') }}">
+                PENDING
               </span>
               {% elif s.status == 'accumulating' %}
               <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-sans font-medium bg-blue-500/10 text-blue-400 border border-blue-500/20" title="{{ s.validation_reasons|join(', ') }}">

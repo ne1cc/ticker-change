@@ -53,44 +53,60 @@ class TestSignalLab(unittest.TestCase):
                     f"Unvalidated signal '{s['name']}' illegally contributed a numeric percentile!",
                 )
 
-    def test_validated_signal_returns_ticker_rank_and_percentile(self):
-        """Validated signal rankings use the ticker's latest cross-section."""
+    def _prices(self):
+        """Ten tickers over 80 days; T9 fell furthest, so it tops short-term reversal."""
         dates = pd.date_range("2024-01-01", periods=80, freq="B")
-        prices_map = {}
-        for i in range(10):
-            close = 50 + i + np.arange(len(dates)) * (0.02 - i * 0.001)
-            prices_map[f"T{i}"] = pd.DataFrame({
-                "close": close,
+        return {
+            f"T{i}": pd.DataFrame({
+                "close": 50 + i + np.arange(len(dates)) * (0.02 - i * 0.001),
                 "volume": np.full(len(dates), 100_000.0),
             }, index=dates)
-
-        validated_signal = {
-            "short_term_reversal": {
-                "key": "short_term_reversal",
-                "name": "Short-Term Reversal",
-                "category": "Price",
-                "description": "",
-                "validated": True,
-                "status": "validated",
-                "validation_reasons": [],
-            }
+            for i in range(10)
         }
-        with patch.object(signal_lab, "evaluate_price_signals_lab", return_value=validated_signal):
-            ranks = signal_lab.get_ticker_signal_ranks("T9", prices_map=prices_map)
 
+    def test_validated_signal_returns_ticker_rank_and_percentile(self):
+        """Published ranks use the ticker's latest cross-section, at every cost."""
+        passing = (True, "validated", [])
+        with patch.object(signal_lab, "evaluate_signal_gates", return_value=passing):
+            self.assertTrue(signal_lab.publish_snapshot(prices_map=self._prices()))
+
+        ranks = signal_lab.get_ticker_signal_ranks("t9")
         reversal = next(s for s in ranks if s["key"] == "short_term_reversal")
         self.assertEqual(reversal["rank"], 1)
         self.assertIsNotNone(reversal["value"])
         self.assertEqual(reversal["percentile"], 95.0)
 
-    def test_default_signal_universe_uses_cached_constituents(self):
+        # A ticker outside the universe is validated but unranked
+        outside = next(s for s in signal_lab.get_ticker_signal_ranks("ZZZ")
+                       if s["key"] == "short_term_reversal")
+        self.assertIsNone(outside["rank"])
+
+        for cost in signal_lab.COST_CHOICES_BPS:
+            self.assertEqual(signal_lab.build_signal_lab_payload(cost)["cost_bps"], cost)
+        self.assertEqual(signal_lab.build_signal_lab_payload(7.0)["cost_bps"], 10.0)
+
+    def test_requests_read_the_snapshot_and_never_compute(self):
+        """Every request path must stay read-only: computing there hung the demo."""
+        compute = AssertionError("computed inside a request")
+        with patch.object(signal_lab, "publish_snapshot", side_effect=compute), \
+                patch.object(db, "get_prices_batch", side_effect=compute):
+            self.assertEqual(self.client.get("/signal-lab").status_code, 200)
+            data = self.client.get("/api/signal-lab").get_json()
+            signal_lab.get_ticker_signal_ranks("AAPL")
+
+        self.assertEqual(data["signals"][0]["status"], "pending")
+        self.assertIsNone(data["as_of"])
+        self.assertEqual(data["total_trials"], 1)
+
+    def test_snapshot_uses_cached_constituents_and_needs_a_universe(self):
         db.cache_set("sp500", "constituents", [
             {"symbol": "MSFT"}, {"symbol": "NVDA"},
         ])
         with patch.object(db, "get_prices_batch", return_value={}) as get_prices_batch:
-            signal_lab.get_ticker_signal_ranks("AAPL")
+            self.assertFalse(signal_lab.publish_snapshot())
 
-        get_prices_batch.assert_called_once_with(["AAPL", "MSFT", "NVDA"])
+        get_prices_batch.assert_called_once_with(["MSFT", "NVDA"])
+        self.assertFalse(signal_lab.snapshot_is_fresh())
 
     def test_hand_weighted_composite_removed_or_replaced_by_data_driven_weights(self):
         """Hand-weighted composite is removed and replaced by data-driven weights."""

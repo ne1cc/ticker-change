@@ -37,7 +37,7 @@
             <span class="font-bold text-amber-500">P{{ s.percentile }}</span>
             <span class="text-zinc-400 text-[11px]">(#{{ s.rank }})</span>
             {% else %}
-            <span class="text-zinc-400 italic font-sans text-[11px]">&mdash; (Unvalidated)</span>
+            <span class="text-zinc-400 italic font-sans text-[11px]">&mdash; ({{ 'Not in universe' if s.validated else 'Unvalidated' }})</span>
             {% endif %}
           </td>
           <td class="py-2.5 pl-3 text-zinc-400 text-[11px] font-sans">
