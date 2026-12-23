@@ -15,6 +15,8 @@ import threading
 import math
 import os
 import re
+import subprocess
+import sys
 import hmac
 import sqlite3
 import traceback
@@ -5800,6 +5802,40 @@ def api_radar_settings():
     return jsonify(stored), 200
 
 
+def _warm_signal_lab():
+    """Recompute the Signal Lab snapshot when it is older than 20h.
+
+    Runs signal_lab.py as a child process so its several hundred MB are freed
+    on exit and it never holds a web worker's GIL. Cross-worker locked; a
+    failed or interrupted run is retried once the 2h lock lapses. Never raises.
+    """
+    try:
+        import signal_lab
+        if signal_lab.snapshot_is_fresh():
+            return
+        if not db.try_claim_lock("signal_lab_warmer_lock", ttl_hours=2.0):
+            return
+        script = os.path.join(app.root_path, "signal_lab.py")
+        subprocess.run([sys.executable, script], timeout=3600, check=True)
+    except Exception as e:
+        print(f"[signal_lab] warmer error: {e}")
+
+
+def _start_signal_lab_warmer():
+    """Check every 30 min, first 10 min after boot so the price warmers go
+    first. The test suite sets SIGNAL_LAB_WARM_ON_BOOT=0."""
+    if os.environ.get("SIGNAL_LAB_WARM_ON_BOOT", "1") != "1":
+        return
+
+    def _recurring():
+        time.sleep(600)
+        while True:
+            _warm_signal_lab()
+            time.sleep(1800)
+
+    threading.Thread(target=_recurring, daemon=True, name="signal-lab-recurring").start()
+
+
 # Import-time start: gunicorn imports app:app and never runs __main__, so
 # this is what activates the warmer in production (each worker starts the
 # threads; the api_cache lock makes only one actually fetch).
@@ -5808,6 +5844,7 @@ _start_heatmap_warmer()
 _start_radar_warmer()
 _start_brief_warmer()
 _start_factor_warmer()
+_start_signal_lab_warmer()
 
 
 if __name__ == '__main__':
