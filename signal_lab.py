@@ -6,12 +6,16 @@ Part of Epic 5 (issues #104, #136, #137, #138, #139):
 - Filters ranks on /analytics: unvalidated signals NEVER contribute a rank
 - Persists trial ledger for Deflated Sharpe Ratio
 - Loud survivorship-bias caveat on all outputs
+
+Evaluating the universe takes minutes of CPU on the demo host, so it never runs
+in a web request: publish_snapshot() computes it (app.py's warmer runs this
+file as a child process) and the page/API/analytics readers only load the
+published snapshot.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Sequence
-import numpy as np
+from datetime import datetime, timedelta
+import os
 import pandas as pd
 
 import db
@@ -21,8 +25,17 @@ import signal_trials
 import signals_options_si
 import signals_price
 import percentiles
+import snapshot_store
 
 SURVIVORSHIP_CAVEAT = signal_dataset.SURVIVORSHIP_CAVEAT
+
+SNAPSHOT_PROVIDER = "signal_lab"
+PRICE_SIGNAL_KEYS = ("momentum_12_1", "low_volatility", "short_term_reversal", "residual_reversal")
+# The cost assumptions offered by /signal-lab; only these are precomputed.
+COST_CHOICES_BPS = (5.0, 10.0, 20.0)
+DEFAULT_COST_BPS = 10.0
+PENDING_REASON = "Not computed yet; a background job refreshes this daily"
+LOAD_CHUNK = 50
 
 VALIDATION_GATES: dict[str, dict] = {
     "min_abs_ic_t_stat": {
@@ -128,8 +141,12 @@ SIGNAL_CATALOG: dict[str, dict] = {
 }
 
 
-def _cached_universe_prices(ticker: str | None = None) -> dict[str, pd.DataFrame]:
-    """Load cached S&P 500 prices, optionally including the requested ticker."""
+def _cached_universe_prices() -> dict[str, pd.DataFrame]:
+    """Load cached close/volume for the S&P 500; {} when no constituent list is cached.
+
+    Limits: reads LOAD_CHUNK symbols at a time. One query for every row roughly
+    doubled the job's peak memory, which the demo host cannot spare.
+    """
     constituents = db.cache_get("sp500", "constituents", ttl_hours=24)
     if not constituents:
         # Fall back to stale constituents if available (offline/graceful degradation)
@@ -147,9 +164,13 @@ def _cached_universe_prices(ticker: str | None = None) -> dict[str, pd.DataFrame
     symbols = {str(row.get("symbol", "")).strip().upper()
                for row in constituents if isinstance(row, dict)}
     symbols.discard("")
-    if ticker:
-        symbols.add(ticker.upper())
-    return db.get_prices_batch(sorted(symbols))
+
+    ordered = sorted(symbols)
+    prices: dict[str, pd.DataFrame] = {}
+    for start in range(0, len(ordered), LOAD_CHUNK):
+        batch = db.get_prices_batch(ordered[start:start + LOAD_CHUNK])
+        prices.update({symbol: df[["close", "volume"]] for symbol, df in batch.items()})
+    return prices
 
 
 def evaluate_signal_gates(metrics: dict) -> tuple[bool, str, list[str]]:
@@ -182,238 +203,238 @@ def evaluate_signal_gates(metrics: dict) -> tuple[bool, str, list[str]]:
     return False, "failed_validation", reasons
 
 
-def evaluate_price_signals_lab(
-    prices_map: dict[str, pd.DataFrame] | None = None,
-    cost_bps: float = 10.0,
-    spy_df: pd.DataFrame | None = None,
-) -> dict[str, dict]:
-    """Run full Signal Lab evaluation across price-based signals."""
-    if prices_map is None:
-        prices_map = _cached_universe_prices()
+def _evaluate_price_signals(panel: pd.DataFrame) -> dict[float, list[dict]]:
+    """Evaluate the price signals on a panel, once per offered cost assumption.
 
-    if spy_df is None and "SPY" in prices_map:
-        spy_df = prices_map["SPY"]
-    elif spy_df is None:
-        spy_df = db.get_prices("SPY")
+    Contract:
+    - Returns {cost_bps: [row per PRICE_SIGNAL_KEYS]}.
+    - Appends one trial per signal to the ledger (the default-cost evaluation).
 
-    # Build research panel
-    panel_res = signal_dataset.build_research_panel(prices_map, min_history=63)
-    panel = panel_res["panel"]
-
-    if panel.empty or len(panel["ticker"].unique()) < 5:
-        # Insufficient universe cached for live cross-sectional run
-        results = {}
-        for key in ["momentum_12_1", "low_volatility", "short_term_reversal", "residual_reversal"]:
-            defn = SIGNAL_CATALOG[key]
-            results[key] = {
-                "key": key,
-                "name": defn["name"],
-                "category": defn["category"],
-                "description": defn["description"],
-                "mean_ic_1d": 0.0,
-                "mean_ic_5d": 0.0,
-                "mean_ic_21d": 0.0,
-                "t_stat": 0.0,
-                "decile_spread_ann": 0.0,
-                "gross_sharpe": 0.0,
-                "turnover": 0.0,
-                "cost_adjusted_sharpe": 0.0,
-                "deflated_sharpe": 0.0,
-                "n_dates": 0,
-                "validated": False,
-                "status": "insufficient_history",
-                "validation_reasons": ["Insufficient constituent price history in local cache (< 5 constituents)"],
-            }
-        return results
-
-    # Append signals
-    panel = signals_price.add_price_signals_to_panel(panel, spy_df=spy_df)
-
+    Limits: CPU-bound for minutes on the full universe; never call per request.
+    """
     n_trials = signal_trials.get_total_trial_count()
-    results = {}
+    results: dict[float, list[dict]] = {cost: [] for cost in COST_CHOICES_BPS}
 
-    for key in ["momentum_12_1", "low_volatility", "short_term_reversal", "residual_reversal"]:
-        defn = SIGNAL_CATALOG[key]
+    for key in PRICE_SIGNAL_KEYS:
+        # 1. IC and decile sorts are cost-independent, so compute them once
         ic_res = signal_metrics.compute_rank_ic(panel, signal_col=key, return_col="forward_ret_1d")
-        decay = signal_metrics.compute_ic_decay(panel, signal_col=key, horizons=(1, 5, 21))
+        decay = signal_metrics.compute_ic_decay(panel, signal_col=key, horizons=(5, 21))
         dec_res = signal_metrics.compute_decile_spreads(panel, signal_col=key, n_deciles=10)
-        cost_res = signal_metrics.compute_turnover_and_costs(
-            dec_res["weights_history"], dec_res["spread_series"], cost_bps=cost_bps, n_trials=n_trials
-        )
 
-        eval_data = {
-            "n_dates": ic_res["n_dates"],
-            "t_stat": ic_res["t_stat"],
-            "cost_adjusted_sharpe": cost_res["cost_adjusted_sharpe"],
-            "deflated_sharpe": cost_res["deflated_sharpe"],
-        }
-        is_val, status_lbl, reasons = evaluate_signal_gates(eval_data)
+        # 2. Only turnover costs, and therefore the gates, vary with cost_bps
+        for cost_bps in COST_CHOICES_BPS:
+            cost_res = signal_metrics.compute_turnover_and_costs(
+                dec_res["weights_history"], dec_res["spread_series"], cost_bps=cost_bps, n_trials=n_trials
+            )
+            is_val, status_lbl, reasons = evaluate_signal_gates({
+                "n_dates": ic_res["n_dates"],
+                "t_stat": ic_res["t_stat"],
+                "cost_adjusted_sharpe": cost_res["cost_adjusted_sharpe"],
+                "deflated_sharpe": cost_res["deflated_sharpe"],
+            })
+            results[cost_bps].append({
+                **_unscored_row(key, status_lbl, reasons),
+                "mean_ic_1d": ic_res["mean_ic"],
+                "mean_ic_5d": decay[5]["mean_ic"],
+                "mean_ic_21d": decay[21]["mean_ic"],
+                "t_stat": ic_res["t_stat"],
+                "p_value": ic_res["p_value"],
+                "decile_spread_ann": dec_res["spread_annualised_return"],
+                "gross_sharpe": dec_res["gross_sharpe"],
+                "turnover": cost_res["mean_turnover"],
+                "cost_adjusted_sharpe": cost_res["cost_adjusted_sharpe"],
+                "deflated_sharpe": cost_res["deflated_sharpe"],
+                "n_dates": ic_res["n_dates"],
+                "validated": is_val,
+            })
 
-        # Log trial to ledger
-        signal_trials.record_signal_trial(
-            signal_name=key,
-            variant=f"cost_{cost_bps}bps",
-            metadata={"mean_ic": ic_res["mean_ic"], "t_stat": ic_res["t_stat"], "status": status_lbl},
-        )
-
-        results[key] = {
-            "key": key,
-            "name": defn["name"],
-            "category": defn["category"],
-            "description": defn["description"],
-            "mean_ic_1d": decay.get(1, {}).get("mean_ic", ic_res["mean_ic"]),
-            "mean_ic_5d": decay.get(5, {}).get("mean_ic", 0.0),
-            "mean_ic_21d": decay.get(21, {}).get("mean_ic", 0.0),
-            "t_stat": ic_res["t_stat"],
-            "p_value": ic_res["p_value"],
-            "decile_spread_ann": dec_res["spread_annualised_return"],
-            "gross_sharpe": dec_res["gross_sharpe"],
-            "turnover": cost_res["mean_turnover"],
-            "cost_adjusted_sharpe": cost_res["cost_adjusted_sharpe"],
-            "deflated_sharpe": cost_res["deflated_sharpe"],
-            "n_dates": ic_res["n_dates"],
-            "validated": is_val,
-            "status": status_lbl,
-            "validation_reasons": reasons,
-        }
+            if cost_bps == DEFAULT_COST_BPS:
+                signal_trials.record_signal_trial(
+                    signal_name=key,
+                    variant=f"cost_{cost_bps}bps",
+                    metadata={"mean_ic": ic_res["mean_ic"], "t_stat": ic_res["t_stat"], "status": status_lbl},
+                )
 
     return results
 
 
-def build_signal_lab_payload(
-    prices_map: dict[str, pd.DataFrame] | None = None,
-    cost_bps: float = 10.0,
-) -> dict:
-    """Build complete JSON/view payload for the /signal-lab page."""
-    evaluated_price = evaluate_price_signals_lab(prices_map=prices_map, cost_bps=cost_bps)
-    total_trials = signal_trials.get_total_trial_count()
+def _latest_ranks(panel: pd.DataFrame, key: str) -> dict[str, dict]:
+    """Rank every ticker in the cross-section of its latest date for `key`.
 
-    all_signals = []
+    Returns {ticker: {value, rank, percentile}}; illiquid tickers and dates with
+    fewer than 2 liquid peers are left out.
+    """
+    observed = panel[panel[key].notna()]
+    latest = observed.index.to_series().groupby(observed["ticker"].to_numpy()).max()
 
-    # 1. Price signals
-    for key in ["momentum_12_1", "low_volatility", "short_term_reversal", "residual_reversal"]:
-        if key in evaluated_price:
-            all_signals.append(evaluated_price[key])
+    ranks: dict[str, dict] = {}
+    # Most tickers share one latest date, so build each cross-section once
+    for as_of, tickers in latest.groupby(latest):
+        day = observed.loc[[as_of]]
+        values = day[day["is_liquid"]].set_index("ticker")[key]
+        if len(values) < 2:
+            continue
+        positions = values.rank(method="min", ascending=False)
+        peers = values.tolist()
+        for ticker in tickers.index.intersection(values.index):
+            value = float(values[ticker])
+            ranks[ticker] = {
+                "value": value,
+                "rank": int(positions[ticker]),
+                "percentile": round(percentiles.percentile_rank(peers, value, min_peers=2), 1),
+            }
+    return ranks
 
-    # 2. Options and Short Interest signals
-    for key in ["vrp", "iv_skew", "short_interest_ratio"]:
-        defn = SIGNAL_CATALOG[key]
-        all_signals.append({
-            "key": key,
-            "name": defn["name"],
-            "category": defn["category"],
-            "description": defn["description"],
-            "mean_ic_1d": None,
-            "mean_ic_5d": None,
-            "mean_ic_21d": None,
-            "t_stat": None,
-            "decile_spread_ann": None,
-            "gross_sharpe": None,
-            "turnover": None,
-            "cost_adjusted_sharpe": None,
-            "deflated_sharpe": None,
-            "n_dates": 0,
-            "validated": False,
-            "status": defn.get("status", "accumulating"),
-            "validation_reasons": [defn.get("caveat", "Accumulating history")],
-        })
 
-    # 3. Event and Ownership signals
-    for key in ["pead_drift", "insider_net_buying"]:
-        defn = SIGNAL_CATALOG[key]
-        all_signals.append({
-            "key": key,
-            "name": defn["name"],
-            "category": defn["category"],
-            "description": defn["description"],
-            "mean_ic_1d": None,
-            "mean_ic_5d": None,
-            "mean_ic_21d": None,
-            "t_stat": None,
-            "decile_spread_ann": None,
-            "gross_sharpe": None,
-            "turnover": None,
-            "cost_adjusted_sharpe": None,
-            "deflated_sharpe": None,
-            "n_dates": 0,
-            "validated": False,
-            "status": defn.get("status", "insufficient_history"),
-            "validation_reasons": [defn.get("caveat", "Descoped per ADR 0003")],
-        })
+def publish_snapshot(prices_map: dict[str, pd.DataFrame] | None = None) -> bool:
+    """Evaluate the universe and publish the snapshot every reader serves.
 
+    Contract:
+    - Returns True after publishing.
+    - Returns False, leaving the last snapshot in place, when fewer than 5
+      tickers have enough history (e.g. a fresh database).
+
+    Limits: minutes of CPU and several hundred MB on the full universe.
+    """
+    if prices_map is None:
+        prices_map = _cached_universe_prices()
+    spy_df = prices_map.get("SPY")
+    if spy_df is None:
+        spy_df = db.get_prices("SPY")
+
+    # 1. Too small a universe -> publish nothing rather than a day of zeros
+    panel = signal_dataset.build_research_panel(prices_map, min_history=63)["panel"]
+    del prices_map  # the panel holds everything; free the per-ticker frames
+    if panel.empty or panel["ticker"].nunique() < 5:
+        return False
+
+    # 2. One panel feeds both the gates and the ranks
+    panel = signals_price.add_price_signals_to_panel(panel, spy_df=spy_df)
+    by_cost = _evaluate_price_signals(panel)
+
+    # 3. Ranks exist only for signals validated at the default cost
+    ranks = {row["key"]: _latest_ranks(panel, row["key"])
+             for row in by_cost[DEFAULT_COST_BPS] if row["validated"]}
+
+    snapshot_store.publish(SNAPSHOT_PROVIDER, snapshot_store.new_snapshot_id(), {
+        "computed_at": datetime.utcnow().isoformat(),
+        "price_signals": {f"{cost:g}": rows for cost, rows in by_cost.items()},
+        "total_trials": signal_trials.get_total_trial_count(),
+        "ranks": ranks,
+    })
+    return True
+
+
+def snapshot_is_fresh(max_age_hours: float = 20.0) -> bool:
+    """True when the published snapshot is younger than max_age_hours."""
+    snapshot = snapshot_store.current(SNAPSHOT_PROVIDER)
+    if not snapshot:
+        return False
+    age = datetime.utcnow() - datetime.fromisoformat(snapshot["computed_at"])
+    return age < timedelta(hours=max_age_hours)
+
+
+def _unscored_row(key: str, status: str, reasons: list[str]) -> dict:
+    """Table row for a signal with no metrics: unvalidated, every number None."""
+    defn = SIGNAL_CATALOG[key]
     return {
-        "signals": all_signals,
-        "validation_gates": VALIDATION_GATES,
-        "cost_bps": cost_bps,
-        "total_trials": total_trials,
-        "survivorship_caveat": SURVIVORSHIP_CAVEAT,
-        "as_of": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "key": key,
+        "name": defn["name"],
+        "category": defn["category"],
+        "description": defn["description"],
+        "mean_ic_1d": None,
+        "mean_ic_5d": None,
+        "mean_ic_21d": None,
+        "t_stat": None,
+        "decile_spread_ann": None,
+        "gross_sharpe": None,
+        "turnover": None,
+        "cost_adjusted_sharpe": None,
+        "deflated_sharpe": None,
+        "n_dates": 0,
+        "validated": False,
+        "status": status,
+        "validation_reasons": reasons,
     }
 
 
-def get_ticker_signal_ranks(
-    ticker: str,
-    prices_map: dict[str, pd.DataFrame] | None = None,
-) -> list[dict]:
+def _signal_rows(snapshot: dict | None, cost_bps: float) -> list[dict]:
+    """All catalog rows in display order; price rows are "pending" without a snapshot."""
+    if snapshot:
+        rows = list(snapshot["price_signals"][f"{cost_bps:g}"])
+    else:
+        rows = [_unscored_row(key, "pending", [PENDING_REASON]) for key in PRICE_SIGNAL_KEYS]
+
+    # Options/short-interest, then event/ownership: status comes from the catalog
+    for key in ("vrp", "iv_skew", "short_interest_ratio", "pead_drift", "insider_net_buying"):
+        defn = SIGNAL_CATALOG[key]
+        rows.append(_unscored_row(key, defn["status"], [defn["caveat"]]))
+    return rows
+
+
+def build_signal_lab_payload(cost_bps: float = DEFAULT_COST_BPS) -> dict:
+    """Build the /signal-lab page and API payload from the published snapshot.
+
+    Contract:
+    - A cost_bps outside COST_CHOICES_BPS is replaced by the default, and the
+      returned cost_bps says which one was used.
+    - Before the first publish, price rows are "pending" and as_of is None.
+
+    Limits: read-only; never computes, so it is safe in a request.
+    """
+    if cost_bps not in COST_CHOICES_BPS:
+        cost_bps = DEFAULT_COST_BPS
+    snapshot = snapshot_store.current(SNAPSHOT_PROVIDER)
+
+    return {
+        "signals": _signal_rows(snapshot, cost_bps),
+        "validation_gates": VALIDATION_GATES,
+        "cost_bps": cost_bps,
+        "total_trials": snapshot["total_trials"] if snapshot else signal_trials.get_total_trial_count(),
+        "survivorship_caveat": SURVIVORSHIP_CAVEAT,
+        "as_of": snapshot["computed_at"][:10] if snapshot else None,
+    }
+
+
+def get_ticker_signal_ranks(ticker: str) -> list[dict]:
     """Retrieve cross-sectional ranks for a ticker, strictly enforcing validation gates.
 
     RULE: Unvalidated signals never contribute a rank to /analytics.
     They are returned with rank=None, percentile=None, and status="unvalidated".
+
+    Read-only: serves the published snapshot. A ticker outside the research
+    universe has no rank.
     """
     ticker = ticker.upper()
-    if prices_map is None:
-        prices_map = _cached_universe_prices(ticker)
-    lab_payload = build_signal_lab_payload(prices_map=prices_map)
-    signals_eval = {s["key"]: s for s in lab_payload["signals"]}
+    # One snapshot read, so statuses and ranks come from the same publish
+    snapshot = snapshot_store.current(SNAPSHOT_PROVIDER)
+    signals_eval = {row["key"]: row for row in _signal_rows(snapshot, DEFAULT_COST_BPS)}
+    published_ranks = (snapshot or {}).get("ranks", {})
 
     ticker_ranks = []
-    panel = None
-
     for key, defn in SIGNAL_CATALOG.items():
-        eval_meta = signals_eval.get(key, {})
-        is_validated = eval_meta.get("validated", False)
-
+        row = signals_eval[key]
         entry = {
             "key": key,
             "name": defn["name"],
             "category": defn["category"],
             "description": defn["description"],
-            "validated": is_validated,
-            "status": eval_meta.get("status", "unvalidated"),
+            "validated": row["validated"],
+            "status": row["status"],
             "rank": None,
             "percentile": None,
             "value": None,
-            "reasons": eval_meta.get("validation_reasons", []),
+            "reasons": row["validation_reasons"],
         }
-
-        # 1. Keep ranks behind the same validation gate as the displayed status.
-        if is_validated and ticker in prices_map:
-            if panel is None:
-                panel = signal_dataset.build_research_panel(prices_map, min_history=63)["panel"]
-                panel = signals_price.add_price_signals_to_panel(
-                    panel, spy_df=prices_map.get("SPY")
-                )
-            if key in panel:
-                target = panel[(panel["ticker"] == ticker) & panel[key].notna()]
-                if not target.empty:
-                    as_of = target.index.max()
-                    cross_section = panel.loc[as_of]
-                    if isinstance(cross_section, pd.Series):
-                        cross_section = cross_section.to_frame().T
-                    cross_section = cross_section[
-                        cross_section[key].notna() & cross_section["is_liquid"]
-                    ]
-                    values = cross_section.set_index("ticker")[key]
-                    if ticker in values.index and len(values) >= 2:
-                        entry["value"] = float(values[ticker])
-                        entry["rank"] = int(values.rank(
-                            method="min", ascending=False
-                        )[ticker])
-                        entry["percentile"] = round(
-                            percentiles.percentile_rank(values.tolist(), entry["value"], min_peers=2),
-                            1,
-                        )
-
+        # Keep ranks behind the same validation gate as the displayed status
+        if row["validated"]:
+            entry.update(published_ranks.get(key, {}).get(ticker, {}))
         ticker_ranks.append(entry)
 
     return ticker_ranks
+
+
+if __name__ == "__main__":
+    # Lowest priority: web requests on the same small host come first
+    os.nice(19)
+    print(f"[signal_lab] published={publish_snapshot()}", flush=True)

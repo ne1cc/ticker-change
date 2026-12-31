@@ -85,7 +85,7 @@ class TestFactorWarmer(unittest.TestCase):
             )
 
         with patch.object(db, "get_prices_batch", return_value={}) as mock_get_batch:
-            signal_lab._cached_universe_prices(ticker="MSFT")
+            signal_lab._cached_universe_prices()
 
-        # Must include ticker + constituents from stale cache
-        mock_get_batch.assert_called_once_with(["AAPL", "GOOG", "MSFT"])
+        # Constituents come from the stale cache
+        mock_get_batch.assert_called_once_with(["AAPL", "GOOG"])
