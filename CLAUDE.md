@@ -161,6 +161,15 @@ negatives in accounting-style parens.
 throughout for the `(i)` tooltip that links every stat to its `/glossary`
 entry — reuse it instead of hand-rolling label markup for new metrics.
 
+### Navigation
+
+All in `templates/base.html`: the top bar (five sections, from `lg`), the
+section tabs (`#ticker-sub-nav`), and the right-hand "All pages" `<dialog>`
+(`#mobile-nav-menu`, every width). A new page needs an entry in the Jinja
+`nav_groups` list, `ROUTE_MAP`, its section's `PILLARS` children, and
+`childRoutes` if it takes `?ticker=`. `main` already supplies page width and
+padding; don't wrap content in another padded container.
+
 ### Mobile
 
 The app is responsive in place (no separate mobile site; installable via

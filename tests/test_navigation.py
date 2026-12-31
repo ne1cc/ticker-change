@@ -174,7 +174,7 @@ class TestNavigation(unittest.TestCase):
                 f"Deprecated legacy topbar navigation element still present: {legacy_id}",
             )
 
-    def test_desktop_nav_presents_brief_first_with_demoted_drill_down_pages(self):
+    def test_desktop_nav_presents_brief_first_then_sections(self):
         """The brief surface leads the nav, followed by the secondary drill-down pages."""
         resp = self.client.get("/glossary")
         self.assertEqual(resp.status_code, 200)
@@ -186,20 +186,19 @@ class TestNavigation(unittest.TestCase):
 
         evidence_ids = [
             "nav-markets", "nav-options", "nav-analytics",
-            "nav-strategies", "nav-radar",
+            "nav-strategies",
         ]
         for link_id in evidence_ids:
             self.assertIn(f'id="{link_id}"', html)
             self.assertGreater(html.find(f'id="{link_id}"'), pos_brief,
                                f"{link_id} must follow the brief link")
 
-        demoted_class = re.search(r'<a id="nav-markets"[^>]*class="([^"]*)"', html)
-        self.assertIsNotNone(demoted_class)
-        self.assertIn("text-xs", demoted_class.group(1))
-        brief_class = re.search(r'<a id="nav-brief"[^>]*class="([^"]*)"', html)
-        self.assertIsNotNone(brief_class)
-        self.assertIn("font-semibold", brief_class.group(1))
-        self.assertNotIn("text-xs", brief_class.group(1))
+        # Radar and Signal Lab are tabs of Strategies, not sections of their own.
+        self.assertNotIn('id="nav-radar"', html)
+        self.assertNotIn('id="nav-signal-lab"', html)
+        # The bar must be usable on laptops: it appears at lg (1024px), not 2xl.
+        self.assertIn('class="hidden lg:flex', html)
+        self.assertNotIn("2xl:", html)
 
     def test_mobile_nav_presents_brief_first(self):
         """The mobile drawer leads with the brief surface; all evidence
@@ -213,27 +212,29 @@ class TestNavigation(unittest.TestCase):
         for m_id in [
             "mobile-nav-stock", "mobile-nav-live", "mobile-nav-options",
             "mobile-nav-analytics", "mobile-nav-positioning",
-            "mobile-nav-strategies", "mobile-nav-radar", "mobile-nav-ai-summary",
+            "mobile-nav-strategies", "mobile-nav-radar", "mobile-nav-signal-lab",
+            "mobile-nav-ai-summary",
         ]:
             self.assertIn(f'id="{m_id}"', html)
             self.assertLess(pos_brief, html.find(f'id="{m_id}"'),
                             f"{m_id} must follow the brief surface in the drawer")
 
     def test_ticker_sub_navbar_links_present(self):
-        """Verify that the ticker sub-navbar structure contains all child tool link anchors and search/ticker badges."""
+        """Verify that the ticker sub-navbar structure contains all child tool link anchors and the ticker badge, with the one search box in the top bar."""
         resp = self.client.get("/stock?ticker=AAPL")
         self.assertEqual(resp.status_code, 200)
         html = resp.get_data(as_text=True)
 
         expected_sub_ids = [
             'id="sub-nav-ticker"',
-            'id="sub-nav-search-input"',
             'id="sub-link-stock"',
             'id="sub-link-live"',
             'id="sub-link-heatmap"',
             'id="sub-link-analytics"',
             'id="sub-link-positioning"',
             'id="sub-link-strategies"',
+            'id="sub-link-radar"',
+            'id="sub-link-signal-lab"',
             'id="sub-link-ai-summary"',
         ]
         for sub_id in expected_sub_ids:
@@ -242,6 +243,9 @@ class TestNavigation(unittest.TestCase):
                 html,
                 f"Missing ticker sub-navbar element: {sub_id}",
             )
+
+        # The top bar already has a ticker search; the tabs row must not repeat it.
+        self.assertNotIn('id="sub-nav-search-input"', html)
 
         # Options has no sub-nav pills: with the pillar collapsed to a single
         # child (Options Terminal, no separate Options Chain peer), a pill
@@ -298,7 +302,6 @@ class TestNavigation(unittest.TestCase):
         self.assertIn('id="sub-link-analytics"', html, "Missing sub-link-analytics in /analytics response")
         self.assertIn('id="sub-link-positioning"', html, "Missing sub-link-positioning in /analytics response")
         self.assertIn('id="sub-nav-ticker"', html, "Missing sub-nav-ticker in /analytics response")
-        self.assertIn('id="sub-nav-search-input"', html, "Missing sub-nav-search-input in /analytics response")
         self.assertIn("AAPL", html, "Ticker AAPL not preserved in /analytics response")
 
     def test_stock_view_renders_markets_sub_links(self):
@@ -312,7 +315,6 @@ class TestNavigation(unittest.TestCase):
         self.assertIn('id="sub-link-live"', html, "Missing sub-link-live in /stock response")
         self.assertIn('id="sub-link-heatmap"', html, "Missing sub-link-heatmap in /stock response")
         self.assertIn('id="sub-nav-ticker"', html, "Missing sub-nav-ticker in /stock response")
-        self.assertIn('id="sub-nav-search-input"', html, "Missing sub-nav-search-input in /stock response")
         self.assertIn("AAPL", html, "Ticker AAPL not rendered in /stock response")
 
     def test_heatmap_view_renders_markets_nav(self):
@@ -372,7 +374,6 @@ class TestNavigation(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         html = resp.get_data(as_text=True)
         self.assertIn('id="brand-link" href="/"', html)
-        self.assertIn('id="sub-nav-search-input"', html)
         self.assertIn('autocomplete="off"', html)
 
 

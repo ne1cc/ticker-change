@@ -219,6 +219,53 @@ def test_glossary_anchor_lands_below_sticky_header(browsers, base_url):
     assert top >= nav_bottom, f"entry top {top} is under the nav (bottom {nav_bottom})"
 
 
+@pytest.mark.parametrize("width", [390, 1075])
+def test_side_menu_is_one_column_on_the_right(browsers, base_url, width):
+    """Every page in one column at the right edge; Escape and the backdrop both close it."""
+    ctx = browsers("chromium").new_context(viewport={"width": width, "height": 844})
+    try:
+        page = ctx.new_page()
+        page.goto(base_url + "/radar", wait_until="load")
+        toggle, menu = page.locator("#mobile-nav-toggle"), page.locator("#mobile-nav-menu")
+        toggle.click()
+        page.wait_for_timeout(300)  # slide-in
+        box = menu.bounding_box()
+        assert abs(box["x"] + box["width"] - width) <= 1 and box["width"] <= 321, box
+        lefts = page.evaluate("[...new Set([...document.querySelectorAll('.mobile-nav-link')]"
+                              ".map(e => Math.round(e.getBoundingClientRect().left)))]")
+        assert len(lefts) == 1, f"links start at {lefts}: not a single column"
+        assert page.locator(".mobile-nav-link[aria-current=page]").inner_text() == "Radar"
+        page.keyboard.press("Escape")
+        assert not menu.is_visible()
+        assert toggle.get_attribute("aria-expanded") == "false"
+        assert page.evaluate("document.activeElement.id") == "mobile-nav-toggle"
+        toggle.click()
+        page.mouse.click(10, 400)
+        assert not menu.is_visible()
+    finally:
+        ctx.close()
+
+
+@pytest.mark.parametrize("width", [1024, 1075, 1280])
+def test_top_bar_shows_every_section_on_laptops(browsers, base_url, width):
+    """The section links used to appear only from 1536px, leaving laptops the phone menu."""
+    ctx = browsers("chromium").new_context(viewport={"width": width, "height": 800})
+    try:
+        page = ctx.new_page()
+        page.goto(base_url + "/radar", wait_until="load")
+        page.wait_for_function("getComputedStyle(document.querySelector('#nav-brief').parentElement).display === 'flex'")
+        for key in ("brief", "markets", "options", "analytics", "strategies"):
+            assert page.locator(f"#nav-{key}").is_visible(), key
+        tops = page.evaluate("[...document.querySelectorAll('body > nav a, body > nav button')]"
+                             ".filter(e => e.offsetParent).map(e => e.getBoundingClientRect())"
+                             ".map(r => [r.left, r.right, r.bottom])")
+        assert max(r for _, r, _ in tops) <= width and max(b for *_, b in tops) <= 65, tops
+        page.evaluate("window.scrollTo(0, 400)")
+        assert abs(page.locator("body > nav").bounding_box()["y"]) <= 1  # stays pinned
+    finally:
+        ctx.close()
+
+
 @pytest.mark.parametrize("route", ["/brief/AAA", "/analytics?ticker=AAA"])
 def test_definition_tap_opens_popover_without_navigating(browsers, base_url, route):
     ctx, page = _phone_page(browsers("chromium"), "iphone-390")

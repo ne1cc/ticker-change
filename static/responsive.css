@@ -28,34 +28,71 @@ button {
   min-width: 0;
 }
 
-#mobile-nav-toggle {
-  min-width: 44px;
-  min-height: 44px;
+/* ---- Top bar links and the side menu ---- */
+.nav-link {
+  padding: 0.375rem 0.625rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 0.15s;
 }
+
+/* Right-hand panel holding every page in one column. */
+#mobile-nav-menu {
+  margin: 0 0 0 auto;
+  width: min(20rem, 88vw);
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  padding: 0.625rem 0.75rem calc(1rem + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #fff;
+  color: #18181b;
+  border: 0;
+  border-left: 1px solid #e4e4e7;
+}
+.dark #mobile-nav-menu { background: #09090b; color: #fafafa; border-left-color: #27272a; }
+#mobile-nav-menu::backdrop { background: rgb(0 0 0 / 0.4); }
+#mobile-nav-menu[open] { animation: nav-menu-in 0.18s ease-out; }
+@keyframes nav-menu-in { from { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { #mobile-nav-menu[open] { animation: none; } }
+html:has(#mobile-nav-menu[open]) { overflow: hidden; }
+
+.mobile-nav-group + .mobile-nav-group { margin-top: 0.875rem; }
+/* !important: base.html forces muted zinc text white in dark mode, which would match the links. */
+.dark .mobile-nav-group > div { color: #a1a1aa !important; }
 
 .mobile-nav-link {
   display: flex;
-  min-height: 44px;
+  min-height: 36px;
   align-items: center;
-  padding: 0.625rem 0.75rem;
+  padding: 0.375rem 0.75rem;
   border-radius: 0.5rem;
   font-size: 0.875rem;
-  font-weight: 600;
-  color: #52525b;
+  font-weight: 500;
+  color: #3f3f46;
 }
+.mobile-nav-link:hover { background: #f4f4f5; color: #18181b; }
+.dark .mobile-nav-link { color: #e4e4e7; }
+.dark .mobile-nav-link:hover { background: #27272a; color: #fff; }
+.mobile-nav-link.is-active { background: #fef3c7; color: #92400e; font-weight: 700; }
+.dark .mobile-nav-link.is-active { background: #451a03; color: #fcd34d; }
 
-.mobile-nav-link:hover {
-  background: #f4f4f5;
-  color: #18181b;
+.nav-link:focus-visible,
+.mobile-nav-link:focus-visible,
+.sub-nav-pill:focus-visible { outline: 2px solid #b45309; outline-offset: 2px; }
+
+/* Pinned top bar and section tabs, on every screen size. */
+body > nav {
+  position: sticky;
+  top: 0;
+  z-index: 40;
 }
-
-.dark .mobile-nav-link {
-  color: #e4e4e7;
-}
-
-.dark .mobile-nav-link:hover {
-  background: #27272a;
-  color: #fff;
+#ticker-sub-nav {
+  position: sticky;
+  top: 4rem;
+  z-index: 30;
 }
 
 .mobile-horizontal-scroll,
@@ -131,30 +168,6 @@ button {
     font-size: 16px !important;
   }
 
-  /* Pinned top bar and ticker sub-nav. */
-  body > nav {
-    position: sticky;
-    top: 0;
-    z-index: 40;
-  }
-
-  #ticker-sub-nav {
-    position: sticky;
-    top: 4rem;
-    z-index: 30;
-  }
-
-  #sub-nav-desc {
-    display: none;
-  }
-
-  /* An open menu (~20 links) is taller than the screen: scroll it inside the pinned bar. */
-  #mobile-nav-menu {
-    max-height: calc(100vh - 4rem);
-    max-height: calc(100dvh - 4rem);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
 }
 
 @media (max-width: 420px) {
