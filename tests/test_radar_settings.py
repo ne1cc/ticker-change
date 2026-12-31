@@ -89,6 +89,20 @@ class TestSettingsRoute(unittest.TestCase):
                 "/api/radar/settings", json={"radar_peer_cap": 5},
                 headers={"Authorization": "Bearer secret"}).status_code, 200)
 
+    def test_settings_password_enforced_when_configured(self):
+        client = app_module.app.test_client()
+        url, body = "/api/radar/settings", {"radar_peer_cap": 5}
+        with patch.dict(os.environ, {"SETTINGS_PASSWORD": "pw"}):
+            denied = client.post(url, json=body)
+            self.assertEqual(denied.status_code, 401)
+            self.assertIn("Basic", denied.headers["WWW-Authenticate"])
+            self.assertEqual(client.post(url, json=body, auth=("x", "bad")).status_code, 401)
+            self.assertEqual(client.post(url, json=body, auth=("x", "pw")).status_code, 200)
+            with patch.dict(os.environ, {"WARM_CACHE_TOKEN": "secret"}):
+                self.assertEqual(client.post(
+                    url, json=body,
+                    headers={"Authorization": "Bearer secret"}).status_code, 200)
+
     def test_unknown_key_400(self):
         client = app_module.app.test_client()
         self.assertEqual(client.post(

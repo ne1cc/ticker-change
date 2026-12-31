@@ -5059,6 +5059,9 @@ def options_ai_report_api(ticker):
     expiration = request.args.get('expiration', '')
     rf_rate_raw = request.args.get('rf_rate', '0.045')
     force = request.args.get('force', '').lower() in ('1', 'true', 'yes')
+    # Each forced call is a paid LLM request, so visitors only get cached reports.
+    if force and not _institutional_authorized():
+        return jsonify({"error": "force requires a valid WARM_CACHE_TOKEN bearer token"}), 401
     try:
         rf_rate = float(rf_rate_raw)
     except ValueError:
@@ -5776,11 +5779,29 @@ def _optional_token_authorized() -> bool:
         header[len("Bearer "):], expected)
 
 
+def _radar_settings_auth_error():
+    """Error response for an unauthorized /radar tunables write, or None if allowed.
+
+    Tunables are shared by every visitor. A valid WARM_CACHE_TOKEN bearer always
+    passes; otherwise SETTINGS_PASSWORD applies when set, and the browser prompts
+    for it when the /radar page saves. With neither configured, writes stay open
+    so local use needs no setup.
+    """
+    if _institutional_authorized():
+        return None
+    if os.environ.get('SETTINGS_PASSWORD', ''):
+        return _settings_auth_required()
+    if not _optional_token_authorized():
+        return jsonify({"error": "unauthorized"}), 401
+    return None
+
+
 @app.route('/api/radar/settings', methods=['POST'])
 def api_radar_settings():
     """Persist /radar inline tunables (display thresholds, not secrets)."""
-    if not _optional_token_authorized():
-        return jsonify({"error": "unauthorized"}), 401
+    auth_error = _radar_settings_auth_error()
+    if auth_error is not None:
+        return auth_error
     body = request.get_json(silent=True)
     if not isinstance(body, dict) or not body:
         return jsonify({"error": "expected a JSON object of tunables"}), 400
