@@ -5,7 +5,7 @@
 {% macro local_time(value) -%}
 <time class="dashboard-local-time" datetime="{{ value[:16].replace(' ', 'T') }}:00Z">{{ value[:16].replace('T', ' ') }} UTC</time>
 {%- endmacro %}
-<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+<div>
   <h1 class="text-2xl font-semibold tracking-tight mb-1">What changed today</h1>
   <p class="text-xs text-zinc-400 mb-6">
     The universe front door, assembled from published nightly briefs — never fetches on load.

@@ -148,6 +148,22 @@ class TestBaseInlineScripts(unittest.TestCase):
             self.assertNotIn("bg-amber-500", st["subLinkOptionsClass"] or "")
             self.assertIsNone(st["subLinkChainClass"])
 
+    def test_universe_screens_highlight_their_tab_without_rebinding(self):
+        """Radar and Signal Lab take no ticker: no redirect, but onward links keep it."""
+        for path in ("/radar", "/signal-lab"):
+            st = self._state(path, "", session={"active_ticker": "MU"})
+            self.assertEqual([], st["redirects"], path)
+            self.assertIn("ticker=MU", st["analyticsHref"], path)
+
+    def test_brief_page_binds_its_ticker(self):
+        st = self._state("/brief/MU", "")
+        self.assertEqual("MU", st["session"].get("active_ticker"))
+        self.assertIn("ticker=MU", st["analyticsHref"])
+
+    def test_fresh_visitor_links_have_no_empty_ticker(self):
+        st = self._state("/analytics", "")
+        self.assertEqual("/analytics", st["analyticsHref"])
+
     def test_pillar_links_carry_the_active_ticker(self):
         """The user-visible symptom: nav links losing ?ticker= when this breaks."""
         st = self._state("/analytics", "?ticker=MU")

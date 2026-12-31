@@ -86,6 +86,7 @@ html.excel nav input[type="text"]:hover { color: #000000 !important; }
 html.excel nav a[id^="nav-"] {
   color: #ffffff !important;
 }
+html.excel nav .nav-link.border-transparent { border-color: transparent !important; }
 html.excel nav a[id^="nav-"]:hover {
   color: #ffffff !important;
 }
@@ -98,12 +99,19 @@ html.excel nav a#nav-settings.border-amber-500 {
   border-color: #ffffff !important;
 }
 
-/* Mobile menu links get a light fill when highlighted (active = amber tint,
-   hover = zinc tint) — the green-chrome white type is unreadable on it. */
-html.excel nav #mobile-nav-menu a:hover,
-html.excel nav #mobile-nav-menu a.bg-amber-500\/10 {
-  color: var(--xl-ink) !important;
+/* Side menu: a white sheet beside the green title bar */
+html.excel .mobile-nav-link { border-radius: 0; }
+html.excel .mobile-nav-link.is-active {
+  background: #e2efda;
+  color: var(--xl-accent-deep);
 }
+html.excel nav .nav-link:focus-visible { outline-color: #ffffff; }
+html.excel .mobile-nav-link:focus-visible,
+html.excel .sub-nav-pill:focus-visible { outline-color: var(--xl-accent); }
+
+/* In-page tab strips: only the selected tab is underlined */
+html.excel .responsive-tabs > a.border-transparent { border-color: transparent !important; }
+html.excel .responsive-tabs > a.border-amber-500 { border-color: var(--xl-accent) !important; }
 
 /* ---- Ticker sub-nav -> workbook sheet-tab strip ---- */
 html.excel #ticker-sub-nav {

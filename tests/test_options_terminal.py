@@ -279,7 +279,7 @@ class TestOptionsTerminalFlaskRoutes:
             html = resp.get_data(as_text=True)
             assert '<main class="w-full px-4 sm:px-6 lg:px-8 py-5 sm:py-8">' in html
             assert '<div class="w-full px-4 sm:px-6 lg:px-8">' in html
-            assert '<div class="w-full px-4 sm:px-6 lg:px-8 flex flex-wrap' in html
+            assert '<div class="w-full px-4 sm:px-6 lg:px-8 flex items-center' in html
             assert 'max-w-7xl' not in html
 
     def test_api_options_terminal_json_endpoint(self, client, monkeypatch):

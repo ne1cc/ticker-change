@@ -217,9 +217,23 @@
     {% block head_extra %}{% endblock %}
   </head>
   <body class="bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 min-h-screen antialiased transition-colors duration-200">
-    <nav class="bg-white dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800">
+    {# One list drives the section tabs and the side menu: (key, route, label). Ticker
+       propagation and active states are applied by the PILLARS/ROUTE_MAP script below. #}
+    {% set nav_groups = [
+      ('Brief', [('brief', '/', 'Daily brief')]),
+      ('Markets', [('stock', '/stock', 'Price Table'), ('news', '/news', 'News'),
+                   ('live', '/live', 'Live Microstructure'), ('heatmap', '/heatmap', 'Heatmap')]),
+      ('Options', [('options', '/options', 'Options Terminal')]),
+      ('Analytics', [('analytics', '/analytics', 'Risk Analytics'),
+                     ('positioning', '/positioning', 'Market Positioning')]),
+      ('Strategies', [('strategies', '/strategies', 'Strategy Backtests'), ('radar', '/radar', 'Radar'),
+                      ('signal-lab', '/signal-lab', 'Signal Lab'), ('ai-summary', '/ai-summary', 'AI Strategy Report')]),
+      ('Reference', [('glossary', '/glossary', 'Glossary'), ('methodology', '/methodology', 'Methodology'),
+                     ('apidocs', '/api/docs', 'API Docs'), ('settings', '/settings', 'Settings')]),
+    ] %}
+    <nav aria-label="Main" class="bg-white dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800">
       <div class="{% block nav_container_class %}max-w-7xl mx-auto px-4 sm:px-6 lg:px-8{% endblock %}">
-        <div class="flex justify-between h-16">
+        <div class="flex items-center justify-between gap-4 h-16">
           <div class="flex min-w-0 items-center gap-6">
             <a id="brand-link" href="/" class="inline-flex items-center gap-2.5 group">
               <svg class="w-4 h-4 text-amber-500" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -229,14 +243,10 @@
               </svg>
               <span class="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">ticker<span class="text-amber-500">/</span>change</span>
             </a>
-            <div class="hidden 2xl:flex items-center gap-4 lg:gap-5">
-              <a id="nav-brief" href="/" class="text-sm text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors font-semibold border-b-2 border-transparent pb-0.5">Brief</a>
-              <a id="nav-markets" href="/stock" class="text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors font-medium border-b-2 border-transparent pb-0.5">Markets</a>
-              <a id="nav-options" href="/options" class="text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors font-medium border-b-2 border-transparent pb-0.5">Options</a>
-              <a id="nav-analytics" href="/analytics" class="text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors font-medium border-b-2 border-transparent pb-0.5">Analytics</a>
-              <a id="nav-strategies" href="/strategies" class="text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors font-medium border-b-2 border-transparent pb-0.5">Strategies</a>
-              <a id="nav-radar" href="/radar" class="text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors font-medium border-b-2 border-transparent pb-0.5">Radar</a>
-              <a id="nav-signal-lab" href="/signal-lab" class="text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors font-medium border-b-2 border-transparent pb-0.5">Signal Lab</a>
+            <div class="hidden lg:flex items-center gap-1">
+              {% for key, route, label in [('brief', '/', 'Brief'), ('markets', '/stock', 'Markets'), ('options', '/options', 'Options'), ('analytics', '/analytics', 'Analytics'), ('strategies', '/strategies', 'Strategies')] %}
+              <a id="nav-{{ key }}" href="{{ route }}" class="nav-link border-b-2 border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100">{{ label }}</a>
+              {% endfor %}
             </div>
           </div>
           <div class="flex items-center gap-2">
@@ -249,16 +259,19 @@
                   placeholder="Search ticker..." 
                   autocomplete="off"
                   spellcheck="false"
-                  class="w-28 sm:w-36 px-2.5 py-1 pl-7 text-xs bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono font-bold uppercase tracking-wider text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 transition-colors"
+                  aria-label="Search ticker"
+                  class="w-28 sm:w-44 px-2.5 py-2 pl-7 text-xs bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono font-bold uppercase tracking-wider text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 transition-colors"
                 />
                 <svg class="w-3.5 h-3.5 text-zinc-400 absolute left-2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                 </svg>
               </div>
             </form>
-            <a id="nav-glossary" href="/glossary" class="hidden 2xl:inline text-sm text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors font-medium mr-1 border-b-2 border-transparent pb-0.5">Glossary</a>
-            <a id="nav-methodology" href="/methodology" class="hidden 2xl:inline text-sm text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors font-medium mr-1 border-b-2 border-transparent pb-0.5">Methodology</a>
-            <a id="nav-apidocs" href="/api/docs" class="hidden 2xl:inline text-sm text-amber-500 dark:text-amber-400 hover:text-amber-600 dark:hover:text-amber-300 font-semibold transition-colors mr-2 border-b-2 border-transparent pb-0.5">API Docs</a>
+            <div class="hidden xl:flex items-center gap-1">
+              {% for key, route, label in [('glossary', '/glossary', 'Glossary'), ('methodology', '/methodology', 'Methodology'), ('apidocs', '/api/docs', 'API Docs')] %}
+              <a id="nav-{{ key }}" href="{{ route }}" class="nav-link border-b-2 border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100">{{ label }}</a>
+              {% endfor %}
+            </div>
             <a id="nav-settings" href="/settings" class="p-2 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors duration-200" title="API key settings" aria-label="Settings">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a6.759 6.759 0 010 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 010-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28z" />
@@ -279,109 +292,54 @@
             <button
               id="mobile-nav-toggle"
               type="button"
-              class="2xl:hidden inline-flex items-center justify-center p-2 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300"
+              class="inline-flex items-center justify-center p-2 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300"
+              aria-haspopup="dialog"
               aria-controls="mobile-nav-menu"
               aria-expanded="false"
               aria-label="Open navigation menu"
             >
-              <svg id="mobile-nav-open-icon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/>
               </svg>
-              <svg id="mobile-nav-close-icon" class="hidden w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/>
-              </svg>
             </button>
-          </div>
-        </div>
-        <div id="mobile-nav-menu" class="hidden 2xl:hidden border-t border-zinc-200 dark:border-zinc-800 py-3 space-y-3">
-          <div>
-            <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 px-2 mb-1">Brief</div>
-            <div class="grid grid-cols-1 gap-1.5">
-              <a id="mobile-nav-brief" href="/" class="mobile-nav-link">Daily brief</a>
-            </div>
-          </div>
-          <div>
-            <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 px-2 mb-1">Markets</div>
-            <div class="grid grid-cols-2 gap-1.5">
-              <a id="mobile-nav-stock" href="/stock" class="mobile-nav-link">Price Table</a>
-              <a id="mobile-nav-news" href="/news" class="mobile-nav-link">News</a>
-              <a id="mobile-nav-live" href="/live" class="mobile-nav-link">Live Microstructure</a>
-              <a id="mobile-nav-heatmap" href="/heatmap" class="mobile-nav-link">Heatmap</a>
-            </div>
-          </div>
-          <div>
-            <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 px-2 mb-1">Options</div>
-            <div class="grid grid-cols-1 gap-1.5">
-              <a id="mobile-nav-options" href="/options" class="mobile-nav-link">Options Terminal</a>
-            </div>
-          </div>
-          <div>
-            <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 px-2 mb-1">Analytics</div>
-            <div class="grid grid-cols-2 gap-1.5">
-              <a id="mobile-nav-analytics" href="/analytics" class="mobile-nav-link">Risk Analytics</a>
-              <a id="mobile-nav-positioning" href="/positioning" class="mobile-nav-link">Market Positioning</a>
-            </div>
-          </div>
-          <div>
-            <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 px-2 mb-1">Strategies</div>
-            <div class="grid grid-cols-2 gap-1.5">
-              <a id="mobile-nav-strategies" href="/strategies" class="mobile-nav-link">Strategy Backtests</a>
-              <a id="mobile-nav-radar" href="/radar" class="mobile-nav-link">Radar</a>
-              <a id="mobile-nav-ai-summary" href="/ai-summary" class="mobile-nav-link">AI Strategy Report</a>
-            </div>
-          </div>
-          <div>
-            <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 px-2 mb-1">Reference &amp; Tools</div>
-            <div class="grid grid-cols-2 gap-1.5">
-              <a id="mobile-nav-glossary" href="/glossary" class="mobile-nav-link">Glossary</a>
-              <a id="mobile-nav-methodology" href="/methodology" class="mobile-nav-link">Methodology</a>
-              <a id="mobile-nav-apidocs" href="/api/docs" class="mobile-nav-link text-amber-600 dark:text-amber-400 font-semibold">API Docs</a>
-              <a id="mobile-nav-settings" href="/settings" class="mobile-nav-link">Settings</a>
-            </div>
           </div>
         </div>
       </div>
     </nav>
 
-    <!-- Ticker Sub-Navbar -->
-    <div id="ticker-sub-nav" class="hidden bg-zinc-100 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 py-2.5">
-      <div class="{% block subnav_container_class %}max-w-7xl mx-auto px-4 sm:px-6 lg:px-8{% endblock %} flex flex-wrap items-center justify-between gap-3 sm:gap-4">
-        <div class="flex min-w-0 items-center gap-3.5">
-          <!-- Active Ticker Pill -->
-          <div class="flex items-center gap-2 px-3 py-1 bg-amber-500/10 border border-amber-500/20 rounded-lg text-amber-600 dark:text-amber-400 font-bold text-sm uppercase tracking-wider font-mono">
-            <span id="sub-nav-ticker">--</span>
-          </div>
-          <span id="sub-nav-desc" class="text-xs text-zinc-500 dark:text-zinc-400 font-medium"></span>
-        </div>
+    <!-- Side menu: every page in one column. Outside <nav> so Excel mode's green nav paint skips it. -->
+    <dialog id="mobile-nav-menu" aria-label="All pages">
+      <div class="flex items-center justify-between pl-3 mb-2">
+        <span class="text-sm font-semibold">All pages</span>
+        <button id="mobile-nav-close" type="button" class="inline-flex items-center justify-center w-11 h-11 rounded-lg text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800" aria-label="Close navigation menu">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/>
+          </svg>
+        </button>
+      </div>
+      {% for group, links in nav_groups %}
+      <div class="mobile-nav-group">
+        <div class="text-xs font-semibold text-zinc-500 dark:text-zinc-400 px-3 mb-1">{{ group }}</div>
+        {% for key, route, label in links %}
+        <a id="mobile-nav-{{ key }}" href="{{ route }}" class="mobile-nav-link">{{ label }}</a>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </dialog>
 
-        <!-- Links to specific views for this ticker -->
-        <div id="sub-nav-links-container" class="mobile-horizontal-scroll order-3 w-full lg:order-none lg:w-auto flex items-center gap-1 sm:gap-2">
-          <a id="sub-link-stock" href="#" class="sub-nav-pill text-xs font-semibold px-3 py-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">Price Table</a>
-          <a id="sub-link-news" href="#" class="sub-nav-pill text-xs font-semibold px-3 py-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">News</a>
-          <a id="sub-link-live" href="#" class="sub-nav-pill text-xs font-semibold px-3 py-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">Live Microstructure</a>
-          <a id="sub-link-heatmap" href="#" class="sub-nav-pill text-xs font-semibold px-3 py-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">Heatmap</a>
-          <a id="sub-link-analytics" href="#" class="sub-nav-pill text-xs font-semibold px-3 py-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">Risk Analytics</a>
-          <a id="sub-link-positioning" href="#" class="sub-nav-pill text-xs font-semibold px-3 py-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">Market Positioning</a>
-          <a id="sub-link-strategies" href="#" class="sub-nav-pill text-xs font-semibold px-3 py-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">Strategy Backtests</a>
-          <a id="sub-link-ai-summary" href="#" class="sub-nav-pill text-xs font-semibold px-3 py-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">AI Strategy Report</a>
+    <!-- Section tabs: pages of the active top-bar section, plus the active ticker -->
+    <div id="ticker-sub-nav" class="hidden bg-zinc-100 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 py-2">
+      <div class="{% block subnav_container_class %}max-w-7xl mx-auto px-4 sm:px-6 lg:px-8{% endblock %} flex items-center gap-3">
+        <div id="sub-nav-ticker-pill" class="shrink-0 px-3 py-1 bg-amber-500/10 border border-amber-500/20 rounded-lg text-amber-600 dark:text-amber-400 font-bold text-sm uppercase tracking-wider font-mono">
+          <span id="sub-nav-ticker">--</span>
         </div>
-
-        <!-- Ticker Search in Navbar -->
-        <form id="sub-nav-search-form" class="flex min-w-0 items-center m-0" onsubmit="handleSubNavSearch(event)">
-          <div class="relative min-w-0">
-            <input 
-              id="sub-nav-search-input"
-              type="text" 
-              placeholder="Search ticker..." 
-              autocomplete="off"
-              spellcheck="false"
-              class="w-32 sm:w-44 px-3 py-1.5 pl-8 text-xs bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono font-bold uppercase tracking-wider text-zinc-900 dark:text-zinc-100"
-            />
-            <svg class="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-          </div>
-        </form>
+        <div id="sub-nav-links-container" class="mobile-horizontal-scroll min-w-0 flex items-center gap-1 sm:gap-2">
+          {% for group, links in nav_groups if group in ('Markets', 'Analytics', 'Strategies') %}
+          {% for key, route, label in links %}
+          <a id="sub-link-{{ key }}" href="{{ route }}" class="hidden">{{ label }}</a>
+          {% endfor %}
+          {% endfor %}
+        </div>
       </div>
     </div>
 
@@ -394,27 +352,23 @@
     </footer>
 
     <script>
-      // Compact navigation for small screens.
+      // Side menu. A modal <dialog> supplies focus trapping, Escape and the backdrop.
       (function () {
         const button = document.getElementById('mobile-nav-toggle');
         const menu = document.getElementById('mobile-nav-menu');
-        const openIcon = document.getElementById('mobile-nav-open-icon');
-        const closeIcon = document.getElementById('mobile-nav-close-icon');
         if (!button || !menu) return;
 
-        function setOpen(open) {
-          menu.classList.toggle('hidden', !open);
-          openIcon.classList.toggle('hidden', open);
-          closeIcon.classList.toggle('hidden', !open);
-          button.setAttribute('aria-expanded', String(open));
-          button.setAttribute('aria-label', open ? 'Close navigation menu' : 'Open navigation menu');
-        }
-
         button.addEventListener('click', function () {
-          setOpen(button.getAttribute('aria-expanded') !== 'true');
+          menu.showModal();
+          button.setAttribute('aria-expanded', 'true');
         });
-        document.addEventListener('keydown', function (event) {
-          if (event.key === 'Escape') setOpen(false);
+        menu.addEventListener('close', function () {
+          button.setAttribute('aria-expanded', 'false');
+        });
+        document.getElementById('mobile-nav-close').addEventListener('click', () => menu.close());
+        // The dialog's own box is the panel, so a click landing on it outside that box is the backdrop.
+        menu.addEventListener('click', function (event) {
+          if (event.target === menu && event.clientX < menu.getBoundingClientRect().left) menu.close();
         });
       })();
     </script>
@@ -472,8 +426,7 @@
           markets:    { id: 'nav-markets', defaultRoute: '/stock', children: ['stock', 'news', 'live', 'heatmap'] },
           options:    { id: 'nav-options', defaultRoute: '/options', children: [] },
           analytics:  { id: 'nav-analytics', defaultRoute: '/analytics', children: ['analytics', 'positioning'] },
-          strategies: { id: 'nav-strategies', defaultRoute: '/strategies', children: ['strategies', 'ai-summary'] },
-          radar:      { id: 'nav-radar', defaultRoute: '/radar', children: ['radar'] }
+          strategies: { id: 'nav-strategies', defaultRoute: '/strategies', children: ['strategies', 'radar', 'signal-lab', 'ai-summary'] }
         };
 
         const ROUTE_MAP = {
@@ -488,6 +441,9 @@
           '/strategies':  { pillar: 'strategies', sub: 'strategies' },
           '/momentum':    { pillar: 'strategies', sub: 'strategies' },
           '/ai-summary':  { pillar: 'strategies', sub: 'ai-summary' },
+          // Whole-universe screens: they take no ?ticker=, so they never rebind to one.
+          '/radar':       { pillar: 'strategies', sub: 'radar', universe: true },
+          '/signal-lab':  { pillar: 'strategies', sub: 'signal-lab', universe: true },
           '/glossary':    { utility: 'glossary' },
           '/methodology': { utility: 'methodology' },
           '/analytics/methodology': { utility: 'methodology' },
@@ -503,6 +459,8 @@
         if (!routeInfo && path.startsWith('/api/docs')) {
           routeInfo = { utility: 'apidocs' };
         }
+        const briefMatch = path.match(/^\/brief\/([^/]+)/);
+        if (briefMatch) routeInfo = { utility: 'brief' };
 
         const activePillar = routeInfo ? routeInfo.pillar : null;
         const activeSub = routeInfo ? routeInfo.sub : null;
@@ -513,20 +471,20 @@
           const desktopEl = document.getElementById(PILLARS[activePillar].id);
           if (desktopEl) {
             desktopEl.classList.remove('text-zinc-500', 'dark:text-zinc-400', 'border-transparent');
-            desktopEl.classList.add('border-amber-500', 'text-amber-600', 'dark:text-amber-400', 'font-semibold');
+            desktopEl.classList.add('border-amber-500', 'text-amber-600', 'dark:text-amber-400');
+            // The section link stands for the current page only when no tab does.
+            if (!PILLARS[activePillar].children.length) desktopEl.ariaCurrent = 'page';
           }
         } else if (activeUtility) {
           const desktopEl = document.getElementById('nav-' + activeUtility);
           if (desktopEl) {
+            desktopEl.ariaCurrent = 'page';
             if (activeUtility === 'settings') {
               desktopEl.classList.remove('text-zinc-500', 'dark:text-zinc-400', 'border-zinc-200', 'dark:border-zinc-800');
               desktopEl.classList.add('border-amber-500', 'text-amber-600', 'dark:text-amber-400', 'bg-amber-500/10');
-            } else if (activeUtility === 'apidocs') {
-              desktopEl.classList.remove('border-transparent');
-              desktopEl.classList.add('border-amber-500');
             } else {
               desktopEl.classList.remove('text-zinc-500', 'dark:text-zinc-400', 'border-transparent');
-              desktopEl.classList.add('border-amber-500', 'text-amber-600', 'dark:text-amber-400', 'font-semibold');
+              desktopEl.classList.add('border-amber-500', 'text-amber-600', 'dark:text-amber-400');
             }
           }
         }
@@ -536,7 +494,8 @@
         if (mobileKey) {
           const mobileEl = document.getElementById('mobile-nav-' + mobileKey);
           if (mobileEl) {
-            mobileEl.classList.add('bg-amber-500/10', 'text-amber-600', 'dark:text-amber-400', 'font-bold', 'border-l-2', 'border-amber-500', 'pl-2');
+            mobileEl.classList.add('is-active');
+            mobileEl.ariaCurrent = 'page';
           }
         }
 
@@ -563,10 +522,14 @@
 
         const params = new URLSearchParams(window.location.search);
         const urlTicker = (params.get('ticker') || params.get('symbol') || '').trim();
-        const ticker = urlTicker.toUpperCase();
+        const isUniverse = Boolean(routeInfo && routeInfo.universe);
+        let ticker = (urlTicker || (briefMatch ? decodeURIComponent(briefMatch[1]) : '')).toUpperCase();
 
         if (ticker) {
           storeTicker(ticker);
+        } else if (isUniverse) {
+          // Links onward still carry the session's ticker.
+          ticker = readTicker();
         } else if (ROUTE_MAP[path] && ROUTE_MAP[path].pillar) {
           // A ticker-relevant route reached without one: rebind it to the session's
           // ticker so switching views keeps its subject. These pages are rendered
@@ -580,8 +543,8 @@
             window.location.replace(
               path + targetSearch + sep + 'ticker=' + encodeURIComponent(effectiveTicker)
             );
+            return;
           }
-          return;
         } else {
           // Utility routes (/glossary, /settings, /api/docs) never bind a ticker.
           return;
@@ -590,7 +553,7 @@
         // The options-chain route already carries ?tab=chain, so the ticker has
         // to join with & rather than blindly appending a second '?'.
         const withTicker = (route, t) =>
-          route + (route.includes('?') ? '&' : '?') + 'ticker=' + encodeURIComponent(t);
+          t ? route + (route.includes('?') ? '&' : '?') + 'ticker=' + encodeURIComponent(t) : route;
 
         // brand-link keeps its template href of '/' so the logo is the one control
         // that clears the session ticker. Pillar links carry it; the logo drops it.
@@ -599,7 +562,7 @@
           if (el) el.href = withTicker(pillar.defaultRoute, ticker);
         });
 
-        // Child routes mapping for mobile nav links and sub-nav pills
+        // Child routes mapping for side menu links and section tabs
         const childRoutes = {
           stock:       '/stock',
           news:        '/news',
@@ -618,38 +581,28 @@
           if (mobEl) mobEl.href = withTicker(route, ticker);
         });
 
-        // Show and configure ticker sub-navbar
+        // Section tabs: only the active section's pages. Sections with a single page
+        // (Options) and utility routes have nothing to switch between, so no row.
         const subNav = document.getElementById('ticker-sub-nav');
-        if (subNav) {
+        const visibleChildren = (activePillar && PILLARS[activePillar]) ? PILLARS[activePillar].children : [];
+        if (subNav && visibleChildren.length) {
           subNav.classList.remove('hidden');
-          const tickerEl = document.getElementById('sub-nav-ticker');
-          if (tickerEl) tickerEl.innerText = ticker;
+          const showTicker = ticker && !isUniverse;
+          document.getElementById('sub-nav-ticker').innerText = showTicker ? ticker : '';
+          document.getElementById('sub-nav-ticker-pill').classList.toggle('hidden', !showTicker);
 
-          // Search input stays cleared so placeholder is visible and ready for a fresh search
-          const searchInput = document.getElementById('sub-nav-search-input');
-          if (searchInput) {
-            searchInput.value = '';
-          }
-
-          // In #ticker-sub-nav, display ONLY child links belonging to the active pillar.
-          // If on a utility route (/glossary, /api/docs, /settings), hide all pillar child links.
-          const visibleChildren = (activePillar && PILLARS[activePillar]) ? PILLARS[activePillar].children : [];
-
-          Object.entries(childRoutes).forEach(([childKey, childRoute]) => {
+          visibleChildren.forEach(childKey => {
             const el = document.getElementById('sub-link-' + childKey);
             if (!el) return;
-
-            el.href = withTicker(childRoute, ticker);
-
-            if (visibleChildren.includes(childKey)) {
-              el.classList.remove('hidden');
-              if (childKey === activeSub) {
-                el.className = "sub-nav-pill text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950 shadow-sm transition-all";
-              } else {
-                el.className = "sub-nav-pill text-xs font-semibold px-3 py-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors";
-              }
+            if (childRoutes[childKey]) el.href = withTicker(childRoutes[childKey], ticker);
+            if (childKey === activeSub) {
+              el.className = "sub-nav-pill text-sm font-semibold px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950";
+              el.ariaCurrent = 'page';
+              // On phones the active tab can start off-screen; center it in the strip.
+              const strip = document.getElementById('sub-nav-links-container');
+              strip.scrollLeft = el.offsetLeft - strip.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2;
             } else {
-              el.classList.add('hidden');
+              el.className = "sub-nav-pill text-sm font-medium px-3 py-1.5 rounded-lg text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors";
             }
           });
         }
@@ -674,19 +627,13 @@
           target = path;
         }
         let dest = target + '?ticker=' + encodeURIComponent(val);
+        if (path.startsWith('/brief/')) dest = '/brief/' + encodeURIComponent(val);
         // Keep the options-chain deep link intact when switching tickers from it.
         const tab = new URLSearchParams(window.location.search).get('tab');
         if ((target === '/live' || target === '/options') && tab) {
           dest += '&tab=' + encodeURIComponent(tab);
         }
         window.location.href = dest;
-      }
-
-      function handleSubNavSearch(e) {
-        e.preventDefault();
-        const input = document.getElementById('sub-nav-search-input');
-        const val = input ? input.value.trim().toUpperCase() : '';
-        executeTickerSearch(val);
       }
 
       function handleTopNavSearch(e) {
