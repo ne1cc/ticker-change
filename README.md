@@ -249,7 +249,7 @@ broader `/ai-summary` desk note.
 | `GET /api/options-greeks/<ticker>` | Option chain + Greeks (`?expiration=`, `?strikes=N\|all`) |
 | `GET /api/options-analysis/<ticker>` | IV rank, expected move, GEX, 30-day VRP, earnings-aware heuristic posture |
 | `GET /api/options-terminal/<ticker>` | Dollar GEX, term structure, vol surface, Greek matrix |
-| `GET /api/options-ai-report/<ticker>` | Chain-grounded options report: HTML, generation time, chain vintage, and report payload (needs an AI key; `?force=1` regenerates) |
+| `GET /api/options-ai-report/<ticker>` | Chain-grounded options report: HTML, generation time, chain vintage, and report payload (needs an AI key; `?force=1` regenerates and needs the `WARM_CACHE_TOKEN` bearer token) |
 | `GET /api/institutional/<ticker>` | Microstructure, macro regime, signals backtest, 8-K events |
 | `GET /api/corporate-actions/<ticker>` | Point-in-time identity and split/dividend history |
 | `GET /api/raw-sec-filings/<ticker>` | Unfiltered SEC EDGAR submissions |
@@ -305,6 +305,21 @@ sudo install -m 0755 deploy.sh /usr/local/bin/ticker-change-deploy
 sudo install -m 0644 ticker-change-deploy.{service,timer} /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now ticker-change-deploy.timer
 journalctl -u ticker-change-deploy   # deploy history
+```
+
+### Google Cloud host
+
+[`deploy/gcp/`](deploy/gcp/) creates an equivalent host on Compute Engine:
+`provision.sh` makes the VM, network, firewall, daily snapshots, and a budget
+alert (billable; alerts do not cap spending), and `startup.sh` installs Docker,
+Nginx, and Certbot on first boot. The deploy script and systemd units above are
+shared; install them the same way. `nginx.conf` is the site config and expects
+the certificate at `/etc/nginx/tls/{fullchain,privkey}.pem`. SSH is only open
+through Google's IAP tunnel:
+
+```bash
+PROJECT=<id> BILLING=<billing-account-id> deploy/gcp/provision.sh
+gcloud compute ssh ticker-change --zone=us-west1-b --tunnel-through-iap
 ```
 
 The existing Fly.io configuration remains available for that platform:
