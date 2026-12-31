@@ -188,10 +188,12 @@ def _stub_report_flow(monkeypatch, expirations=("2026-11-20", "2026-12-18")):
 
 
 def test_api_options_ai_report_force_param(monkeypatch):
+    monkeypatch.setenv("WARM_CACHE_TOKEN", "secret")
     flask_app, ai, calls = _stub_report_flow(monkeypatch)
     client = flask_app.app.test_client()
 
-    resp = client.get("/api/options-ai-report/MU?force=1")
+    resp = client.get("/api/options-ai-report/MU?force=1",
+                      headers={"Authorization": "Bearer secret"})
     assert resp.status_code == 200
     assert calls["generate"][0]["force"] is True
     assert calls["generate"][0]["payload"]["selected_expiration"] == "2026-11-20"
@@ -201,6 +203,23 @@ def test_api_options_ai_report_force_param(monkeypatch):
     resp2 = client.get("/api/options-ai-report/MU")
     assert resp2.status_code == 200
     assert calls["generate"][1]["force"] is False
+
+
+@pytest.mark.parametrize("token,headers", [
+    (None, {}),
+    ("secret", {}),
+    ("secret", {"Authorization": "Bearer wrong"}),
+])
+def test_api_options_ai_report_force_rejects_visitors(monkeypatch, token, headers):
+    flask_app, ai, calls = _stub_report_flow(monkeypatch)
+    if token is None:
+        monkeypatch.delenv("WARM_CACHE_TOKEN", raising=False)
+    else:
+        monkeypatch.setenv("WARM_CACHE_TOKEN", token)
+    resp = flask_app.app.test_client().get(
+        "/api/options-ai-report/MU?force=1", headers=headers)
+    assert resp.status_code == 401
+    assert calls["generate"] == []
 
 
 def test_api_options_ai_report_cache_hit_skips_builder(monkeypatch):
@@ -244,13 +263,15 @@ def test_api_options_ai_report_resolves_default_expiration(monkeypatch):
 
 
 def test_api_options_ai_report_force_ignores_cache_and_builds_once(monkeypatch):
+    monkeypatch.setenv("WARM_CACHE_TOKEN", "secret")
     flask_app, ai, calls = _stub_report_flow(monkeypatch)
     monkeypatch.setattr(ai, "cached_options_report",
                         lambda t, e, r: {"html": "<p>stale</p>", "generated_at": "x",
                                          "vintage": "unknown", "payload": {}})
 
     client = flask_app.app.test_client()
-    resp = client.get("/api/options-ai-report/MU?force=1")
+    resp = client.get("/api/options-ai-report/MU?force=1",
+                      headers={"Authorization": "Bearer secret"})
     assert resp.status_code == 200
     assert calls["builder"] == 1
     assert calls["generate"][0]["force"] is True

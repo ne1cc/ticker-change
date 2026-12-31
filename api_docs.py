@@ -301,7 +301,7 @@ def get_openapi_spec() -> Dict[str, Any]:
                 "get": {
                     "tags": ["Options & Derivatives"],
                     "summary": "LLM Generated Options Volatility Synthesis",
-                    "description": "Synthesizes dealer positioning, GEX profile, and volatility term structure into an actionable market report. The expiration is resolved to the first listed expiry when absent or unknown, and the finished report is cached under a versioned key for that expiry and rf_rate; force=1 regenerates and overwrites it.",
+                    "description": "Synthesizes dealer positioning, GEX profile, and volatility term structure into an actionable market report. The expiration is resolved to the first listed expiry when absent or unknown, and the finished report is cached under a versioned key for that expiry and rf_rate; force=1 regenerates and overwrites it, and requires the WARM_CACHE_TOKEN bearer token (401 otherwise).",
                     "parameters": [
                         {
                             "name": "ticker",
