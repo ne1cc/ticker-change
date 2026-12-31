@@ -26,6 +26,6 @@ Workflow rules for agents: read [`.github/AGENT-WORKFLOW.md`](.github/AGENT-WORK
 
 ## Do not touch
 
-- `deploy/lightsail/`, `fly.toml`, `render.yaml`, `.github/workflows/` — merging to `main` with green CI is the deploy.
+- `deploy/lightsail/`, `render.yaml`, `.github/workflows/` — merging to `main` with green CI is the deploy.
 - The S3 key layout in `s3_cache.py` without the same change in `warm_s3_cache.py`.
 - `warehouse.py` (unwired experiment). Never commit `.env`, `stocks.db` or `model.pkl`.

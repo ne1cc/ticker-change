@@ -322,14 +322,7 @@ PROJECT=<id> BILLING=<billing-account-id> deploy/gcp/provision.sh
 gcloud compute ssh ticker-change --zone=us-west1-b --tunnel-through-iap
 ```
 
-The existing Fly.io configuration remains available for that platform:
-
-```bash
-fly deploy --ha=false   # single instance — SQLite has no multi-writer story
-```
-
-Fly.io mounts a persistent volume at `/data` for `stocks.db`. Also ships with
-`Dockerfile`, `Procfile`, and `render.yaml` for Render.
+Also ships with `Dockerfile`, `Procfile`, and `render.yaml` for Render.
 
 ---
 
@@ -363,7 +356,7 @@ corporate_actions.py Splits, dividends, point-in-time ticker identity
 
 options/             Options terminal engine (gex, greeks, vol, cones, storage)
 s3_cache.py          Optional S3 option-chain cache
-warm_s3_cache.py     Cache warmer run by the hourly GitHub Action
+warm_s3_cache.py     Manual S3 cache warmer (optional)
 
 ml.py                Offline ML training and inference
 ai.py                LLM analyst reports + labeled brief interpretation
