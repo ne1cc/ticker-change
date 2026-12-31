@@ -247,11 +247,9 @@ class TestNavigation(unittest.TestCase):
         # The top bar already has a ticker search; the tabs row must not repeat it.
         self.assertNotIn('id="sub-nav-search-input"', html)
 
-        # Options has no sub-nav pills: with the pillar collapsed to a single
-        # child (Options Terminal, no separate Options Chain peer), a pill
-        # that just points back to the page you're already on is dead
-        # weight -- dropped entirely instead of shown as an inert pill.
-        self.assertNotIn('id="sub-link-options"', html)
+        # The Options tab is for ticker briefs only; the script never shows it on
+        # /options itself, where it would point back to the same page.
+        self.assertIn('id="sub-link-options" href="/options" class="hidden"', html)
         self.assertNotIn('id="sub-link-chain"', html)
 
         # Markets ordering: Heatmap sits to the right of Live Microstructure.
