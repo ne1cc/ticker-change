@@ -24,6 +24,23 @@ def _frame():
 
 
 class TestEarningsHistory(unittest.TestCase):
+    def setUp(self):
+        patcher = patch.object(earnings, "_market_today", return_value="2026-07-30")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_old_print_without_a_result_is_not_upcoming(self):
+        """OKTA: Yahoo never filled in 2022-11-30, which showed as the next print."""
+        df = pd.DataFrame(
+            {"EPS Estimate": [-0.24, 0.9], "Reported EPS": [None, None],
+             "Surprise(%)": [98.45, None]},
+            index=pd.DatetimeIndex(["2022-11-30", "2026-08-26"]))
+        with patch.object(earnings.yf, "Ticker", MagicMock()) as mock:
+            mock.return_value.earnings_dates = df
+            rows = earnings.fetch_earnings_history("OKTA")
+        self.assertEqual([r["is_upcoming"] for r in rows], [False, True])
+        self.assertIsNone(rows[0]["eps_actual"])
+
     def test_normalization_and_upcoming_flag(self):
         with patch.object(earnings.yf, "Ticker", MagicMock()) as mock:
             mock.return_value.earnings_dates = _frame()
