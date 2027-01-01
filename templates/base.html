@@ -327,14 +327,15 @@
       {% endfor %}
     </dialog>
 
-    <!-- Section tabs: pages of the active top-bar section, plus the active ticker -->
+    <!-- Section tabs: pages of the active top-bar section, plus the active ticker (links to
+         its brief). A ticker's brief shows every page that takes a ticker instead. -->
     <div id="ticker-sub-nav" class="hidden bg-zinc-100 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 py-2">
       <div class="{% block subnav_container_class %}max-w-7xl mx-auto px-4 sm:px-6 lg:px-8{% endblock %} flex items-center gap-3">
-        <div id="sub-nav-ticker-pill" class="shrink-0 px-3 py-1 bg-amber-500/10 border border-amber-500/20 rounded-lg text-amber-600 dark:text-amber-400 font-bold text-sm uppercase tracking-wider font-mono">
+        <a id="sub-nav-ticker-pill" href="/" title="Daily brief for this ticker" class="sub-nav-pill shrink-0 px-3 py-1 bg-amber-500/10 border border-amber-500/20 rounded-lg text-amber-600 dark:text-amber-400 font-bold text-sm uppercase tracking-wider font-mono">
           <span id="sub-nav-ticker">--</span>
-        </div>
+        </a>
         <div id="sub-nav-links-container" class="mobile-horizontal-scroll min-w-0 flex items-center gap-1 sm:gap-2">
-          {% for group, links in nav_groups if group in ('Markets', 'Analytics', 'Strategies') %}
+          {% for group, links in nav_groups if group in ('Markets', 'Options', 'Analytics', 'Strategies') %}
           {% for key, route, label in links %}
           <a id="sub-link-{{ key }}" href="{{ route }}" class="hidden">{{ label }}</a>
           {% endfor %}
@@ -583,13 +584,19 @@
 
         // Section tabs: only the active section's pages. Sections with a single page
         // (Options) and utility routes have nothing to switch between, so no row.
+        // A ticker's brief is the hub for that ticker, so it lists every ticker page
+        // (the heatmap is market-wide).
         const subNav = document.getElementById('ticker-sub-nav');
-        const visibleChildren = (activePillar && PILLARS[activePillar]) ? PILLARS[activePillar].children : [];
+        const visibleChildren = briefMatch ? Object.keys(childRoutes).filter(key => key !== 'heatmap')
+          : (activePillar && PILLARS[activePillar]) ? PILLARS[activePillar].children : [];
         if (subNav && visibleChildren.length) {
           subNav.classList.remove('hidden');
           const showTicker = ticker && !isUniverse;
           document.getElementById('sub-nav-ticker').innerText = showTicker ? ticker : '';
-          document.getElementById('sub-nav-ticker-pill').classList.toggle('hidden', !showTicker);
+          const pill = document.getElementById('sub-nav-ticker-pill');
+          pill.classList.toggle('hidden', !showTicker);
+          if (showTicker) pill.href = '/brief/' + encodeURIComponent(ticker);
+          if (briefMatch) document.getElementById('sub-nav-links-container').classList.add('sm:flex-wrap');
 
           visibleChildren.forEach(childKey => {
             const el = document.getElementById('sub-link-' + childKey);

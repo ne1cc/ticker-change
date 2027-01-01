@@ -76,6 +76,8 @@ const report = () => console.log(JSON.stringify({
   brandHref: els['brand-link'] ? els['brand-link'].href : null,
   analyticsHref: els['nav-analytics'] ? els['nav-analytics'].href : null,
   subLinkChainClass: els['sub-link-chain'] ? els['sub-link-chain'].className : null,
+  pillHref: els['sub-nav-ticker-pill'] ? els['sub-nav-ticker-pill'].href : null,
+  tabs: Object.values(els).filter(e => e.id.startsWith('sub-link-') && e.href).map(e => e.href),
   subLinkOptionsClass: els['sub-link-options'] ? els['sub-link-options'].className : null,
 }));
 """
@@ -159,6 +161,16 @@ class TestBaseInlineScripts(unittest.TestCase):
         st = self._state("/brief/MU", "")
         self.assertEqual("MU", st["session"].get("active_ticker"))
         self.assertIn("ticker=MU", st["analyticsHref"])
+
+    def test_brief_page_tabs_reach_every_ticker_page(self):
+        st = self._state("/brief/MU", "")
+        self.assertEqual(
+            [f"/{page}?ticker=MU" for page in ("stock", "news", "live", "options", "analytics",
+                                               "positioning", "strategies", "ai-summary")],
+            st["tabs"])
+
+    def test_ticker_pill_links_back_to_the_brief(self):
+        self.assertEqual("/brief/MU", self._state("/stock", "?ticker=MU")["pillHref"])
 
     def test_fresh_visitor_links_have_no_empty_ticker(self):
         st = self._state("/analytics", "")
