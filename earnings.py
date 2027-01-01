@@ -5,7 +5,8 @@ module at load, so `app` itself is imported lazily inside functions only.
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import yfinance as yf
@@ -15,6 +16,11 @@ import event_pool
 import providers
 
 EARNINGS_TTL_HOURS = 24
+
+
+def _market_today() -> str:
+    """Today's ISO date in New York, so an after-close print stays upcoming all day."""
+    return datetime.now(ZoneInfo("America/New_York")).date().isoformat()
 
 
 def fetch_earnings_history(ticker: str) -> list[dict] | None:
@@ -27,6 +33,7 @@ def fetch_earnings_history(ticker: str) -> list[dict] | None:
     if frame is None or getattr(frame, "empty", True):
         return None
     rows: list[dict] = []
+    today = _market_today()
     for idx, row in frame.iterrows():
         try:
             dt = pd.to_datetime(idx)
@@ -43,7 +50,8 @@ def fetch_earnings_history(ticker: str) -> list[dict] | None:
             "eps_estimate": float(est) if est is not None and pd.notna(est) else None,
             "eps_actual": float(act) if act is not None and pd.notna(act) else None,
             "surprise_pct": float(surp) if surp is not None and pd.notna(surp) else None,
-            "is_upcoming": act is None or pd.isna(act),
+            # Yahoo never fills in some old results, so a missing one alone proves nothing.
+            "is_upcoming": (act is None or pd.isna(act)) and date_str >= today,
         })
     rows.sort(key=lambda r: r["date"])
     return rows or None
