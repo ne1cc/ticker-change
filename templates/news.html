@@ -5,8 +5,8 @@
   <header class="flex flex-wrap items-end justify-between gap-4">
     <div>
       <p class="text-xs font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">Markets / News</p>
-      <h1 class="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">{{ ticker ~ ' news' if ticker else 'Ticker news' }}</h1>
-      <p class="mt-2 text-sm text-zinc-500 dark:text-zinc-400">English-language headlines from the last seven days.</p>
+      <h1 class="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">{{ ticker ~ ' news' if ticker else 'News' }}</h1>
+      <p class="mt-2 text-sm text-zinc-500 dark:text-zinc-400">English-language headlines from the last seven days. <a href="#market-news" class="underline hover:text-amber-600">Jump to general market news</a></p>
     </div>
     <form action="/news" method="get" class="flex gap-2 w-full sm:w-auto">
       <label for="news-ticker" class="sr-only">Ticker symbol</label>
@@ -41,6 +41,27 @@
     <p class="text-zinc-600 dark:text-zinc-400">Enter a ticker to see recent headlines. International coverage depends on the listing.</p>
   </div>
   {% endif %}
-  <p class="text-xs text-zinc-500 dark:text-zinc-400">News via <a href="https://www.marketaux.com/" target="_blank" rel="noopener noreferrer" class="underline hover:text-amber-600">Marketaux</a>. Updates are cached; this is a selection of recent headlines, not a complete news archive.</p>
+  <p class="text-xs text-zinc-500 dark:text-zinc-400">Ticker news via <a href="https://www.marketaux.com/" target="_blank" rel="noopener noreferrer" class="underline hover:text-amber-600">Marketaux</a>. Updates are cached; this is a selection of recent headlines, not a complete news archive.</p>
+  <section id="market-news" aria-labelledby="market-news-title" class="scroll-mt-36">
+    <h2 id="market-news-title" class="mb-3 text-lg font-bold text-zinc-900 dark:text-zinc-50">General market news</h2>
+    {# TradingView's terms require its logo and links to stay exactly as provided. #}
+    <div class="h-[600px]">
+      <tv-news-feed><p class="text-sm text-zinc-500 dark:text-zinc-400">Market news loads from TradingView. If it does not appear, <a href="https://www.tradingview.com/news/" target="_blank" rel="noopener noreferrer" class="underline hover:text-amber-600">read it on TradingView</a>.</p></tv-news-feed>
+    </div>
+  </section>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Follow the site's theme button; the Excel theme is a light one.
+  (() => {
+    const root = document.documentElement;
+    const feed = document.querySelector('tv-news-feed');
+    const sync = () => feed.setAttribute('theme', root.classList.contains('dark') ? 'dark' : 'light');
+    sync();
+    new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['class'] });
+  })();
+</script>
+<script type="module" src="https://widgets.tradingview-widget.com/w/en/tv-news-feed.js"></script>
 {% endblock %}

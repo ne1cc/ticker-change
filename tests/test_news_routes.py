@@ -94,3 +94,11 @@ def test_marketaux_key_settings_remain_authenticated(client, monkeypatch):
     assert response.status_code == 200
     assert db.get_setting("marketaux_api_key") == "private-news-key"
     assert b"private-news-key" not in client.get("/api/news?ticker=bad%26query").data
+
+
+def test_general_market_news_shows_with_and_without_a_ticker(client):
+    for path in ("/news", "/news?ticker=AAPL"):
+        page = client.get(path).get_data(as_text=True)
+        assert "General market news" in page
+        assert page.count("<tv-news-feed>") == 1
+        assert 'src="https://widgets.tradingview-widget.com/w/en/tv-news-feed.js"' in page
