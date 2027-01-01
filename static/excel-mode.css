@@ -139,11 +139,6 @@ html.excel #ticker-sub-nav a[id^="sub-link"].bg-amber-500 {
   border-top: 3px solid var(--xl-accent) !important;
   font-weight: 700;
 }
-/* The amber ticker pill reads as the Name Box */
-html.excel #ticker-sub-nav .bg-amber-500\/10 {
-  background-color: #ffffff !important;
-  border: 1px solid var(--xl-gridline) !important;
-}
 html.excel #sub-nav-ticker { color: var(--xl-accent-deep) !important; }
 
 /* Text selection matches the Excel selection tint */

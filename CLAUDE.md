@@ -163,12 +163,14 @@ entry — reuse it instead of hand-rolling label markup for new metrics.
 
 ### Navigation
 
-All in `templates/base.html`: the top bar (five sections, from `lg`), the
-section tabs (`#ticker-sub-nav`), and the right-hand "All pages" `<dialog>`
-(`#mobile-nav-menu`, every width). A new page needs an entry in the Jinja
-`nav_groups` list, `ROUTE_MAP`, its section's `PILLARS` children, and
-`childRoutes` if it takes `?ticker=`. `main` already supplies page width and
-padding; don't wrap content in another padded container.
+Two levels, all in `templates/base.html`. The top bar (from `lg`) holds pages
+about the whole market. Pages about one ticker share the tabs row
+(`#ticker-sub-nav`), which shows the same full set on every ticker page and is
+hidden elsewhere. The right-hand "All pages" `<dialog>` (`#mobile-nav-menu`,
+every width) lists both. A new page needs an entry in the Jinja `nav_groups`
+list, plus `TICKER_ROUTES` if it takes `?ticker=` or `ROUTE_MAP` if not. `main`
+already supplies page width and padding; don't wrap content in another padded
+container.
 
 ### Mobile
 

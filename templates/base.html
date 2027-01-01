@@ -217,17 +217,17 @@
     {% block head_extra %}{% endblock %}
   </head>
   <body class="bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 min-h-screen antialiased transition-colors duration-200">
-    {# One list drives the section tabs and the side menu: (key, route, label). Ticker
-       propagation and active states are applied by the PILLARS/ROUTE_MAP script below. #}
+    {# Two levels: pages about the whole market (top bar) and pages about one ticker (tabs
+       row). One list drives both plus the side menu: (key, route, label). The script below
+       adds the ticker and the active states. #}
     {% set nav_groups = [
-      ('Brief', [('brief', '/', 'Daily brief')]),
-      ('Markets', [('stock', '/stock', 'Price Table'), ('news', '/news', 'News'),
-                   ('live', '/live', 'Live Microstructure'), ('heatmap', '/heatmap', 'Heatmap')]),
-      ('Options', [('options', '/options', 'Options Terminal')]),
-      ('Analytics', [('analytics', '/analytics', 'Risk Analytics'),
-                     ('positioning', '/positioning', 'Market Positioning')]),
-      ('Strategies', [('strategies', '/strategies', 'Strategy Backtests'), ('radar', '/radar', 'Radar'),
-                      ('signal-lab', '/signal-lab', 'Signal Lab'), ('ai-summary', '/ai-summary', 'AI Strategy Report')]),
+      ('Whole market', [('brief', '/', 'Today'), ('heatmap', '/heatmap', 'Heatmap'),
+                        ('radar', '/radar', 'Radar'), ('signal-lab', '/signal-lab', 'Signal Lab')]),
+      ('Ticker pages', [('ticker-brief', '/', 'Brief'), ('stock', '/stock', 'Price table'),
+                        ('news', '/news', 'News'), ('live', '/live', 'Live'),
+                        ('options', '/options', 'Options'), ('analytics', '/analytics', 'Risk'),
+                        ('positioning', '/positioning', 'Positioning'),
+                        ('strategies', '/strategies', 'Backtests'), ('ai-summary', '/ai-summary', 'AI report')]),
       ('Reference', [('glossary', '/glossary', 'Glossary'), ('methodology', '/methodology', 'Methodology'),
                      ('apidocs', '/api/docs', 'API Docs'), ('settings', '/settings', 'Settings')]),
     ] %}
@@ -244,7 +244,7 @@
               <span class="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">ticker<span class="text-amber-500">/</span>change</span>
             </a>
             <div class="hidden lg:flex items-center gap-1">
-              {% for key, route, label in [('brief', '/', 'Brief'), ('markets', '/stock', 'Markets'), ('options', '/options', 'Options'), ('analytics', '/analytics', 'Analytics'), ('strategies', '/strategies', 'Strategies')] %}
+              {% for key, route, label in nav_groups[0][1] + [('ticker', '/stock', 'Ticker pages')] %}
               <a id="nav-{{ key }}" href="{{ route }}" class="nav-link border-b-2 border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100">{{ label }}</a>
               {% endfor %}
             </div>
@@ -319,26 +319,21 @@
       </div>
       {% for group, links in nav_groups %}
       <div class="mobile-nav-group">
-        <div class="text-xs font-semibold text-zinc-500 dark:text-zinc-400 px-3 mb-1">{{ group }}</div>
+        <div class="text-xs font-semibold text-zinc-500 dark:text-zinc-400 px-3 mb-1">{{ group }}{% if group == 'Ticker pages' %} <span id="mobile-nav-ticker" class="font-mono"></span>{% endif %}</div>
         {% for key, route, label in links %}
-        <a id="mobile-nav-{{ key }}" href="{{ route }}" class="mobile-nav-link">{{ label }}</a>
+        <a id="mobile-nav-{{ key }}" href="{{ route }}" class="mobile-nav-link"{% if key == 'ticker-brief' %} style="display:none"{% endif %}>{{ label }}</a>
         {% endfor %}
       </div>
       {% endfor %}
     </dialog>
 
-    <!-- Section tabs: pages of the active top-bar section, plus the active ticker (links to
-         its brief). A ticker's brief shows every page that takes a ticker instead. -->
+    <!-- Ticker tabs: the same full set on every ticker page, hidden on market-wide pages. -->
     <div id="ticker-sub-nav" class="hidden bg-zinc-100 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 py-2">
       <div class="{% block subnav_container_class %}max-w-7xl mx-auto px-4 sm:px-6 lg:px-8{% endblock %} flex items-center gap-3">
-        <a id="sub-nav-ticker-pill" href="/" title="Daily brief for this ticker" class="sub-nav-pill shrink-0 px-3 py-1 bg-amber-500/10 border border-amber-500/20 rounded-lg text-amber-600 dark:text-amber-400 font-bold text-sm uppercase tracking-wider font-mono">
-          <span id="sub-nav-ticker">--</span>
-        </a>
-        <div id="sub-nav-links-container" class="mobile-horizontal-scroll min-w-0 flex items-center gap-1 sm:gap-2">
-          {% for group, links in nav_groups if group in ('Markets', 'Options', 'Analytics', 'Strategies') %}
-          {% for key, route, label in links %}
+        <div id="sub-nav-ticker" class="hidden shrink-0 pr-3 border-r border-zinc-300 dark:border-zinc-700 text-amber-600 dark:text-amber-400 font-bold text-base uppercase tracking-wider font-mono"></div>
+        <div id="sub-nav-links-container" role="navigation" aria-label="Ticker pages" class="mobile-horizontal-scroll min-w-0 flex items-center gap-1 sm:gap-2">
+          {% for key, route, label in nav_groups[1][1] %}
           <a id="sub-link-{{ key }}" href="{{ route }}" class="hidden">{{ label }}</a>
-          {% endfor %}
           {% endfor %}
         </div>
       </div>
@@ -423,81 +418,58 @@
     <script>
       // Navigation state, active indicators, and ticker persistence
       (function () {
-        const PILLARS = {
-          markets:    { id: 'nav-markets', defaultRoute: '/stock', children: ['stock', 'news', 'live', 'heatmap'] },
-          options:    { id: 'nav-options', defaultRoute: '/options', children: [] },
-          analytics:  { id: 'nav-analytics', defaultRoute: '/analytics', children: ['analytics', 'positioning'] },
-          strategies: { id: 'nav-strategies', defaultRoute: '/strategies', children: ['strategies', 'radar', 'signal-lab', 'ai-summary'] }
+        // Pages about one ticker: key -> route. A ticker's brief lives at /brief/<ticker>.
+        const TICKER_ROUTES = {
+          stock:       '/stock',
+          news:        '/news',
+          live:        '/live',
+          options:     '/options',
+          analytics:   '/analytics',
+          positioning: '/positioning',
+          strategies:  '/strategies',
+          'ai-summary': '/ai-summary'
         };
 
+        // Market-wide and reference pages: they take no ?ticker= and never rebind to one.
         const ROUTE_MAP = {
-          '/':            { utility: 'brief' },
-          '/stock':       { pillar: 'markets', sub: 'stock' },
-          '/news':        { pillar: 'markets', sub: 'news' },
-          '/live':        { pillar: 'markets', sub: 'live' },
-          '/heatmap':     { pillar: 'markets', sub: 'heatmap' },
-          '/options':     { pillar: 'options', sub: 'options' },
-          '/analytics':   { pillar: 'analytics', sub: 'analytics' },
-          '/positioning': { pillar: 'analytics', sub: 'positioning' },
-          '/strategies':  { pillar: 'strategies', sub: 'strategies' },
-          '/momentum':    { pillar: 'strategies', sub: 'strategies' },
-          '/ai-summary':  { pillar: 'strategies', sub: 'ai-summary' },
-          // Whole-universe screens: they take no ?ticker=, so they never rebind to one.
-          '/radar':       { pillar: 'strategies', sub: 'radar', universe: true },
-          '/signal-lab':  { pillar: 'strategies', sub: 'signal-lab', universe: true },
-          '/glossary':    { utility: 'glossary' },
-          '/methodology': { utility: 'methodology' },
-          '/analytics/methodology': { utility: 'methodology' },
-          '/settings':    { utility: 'settings' }
+          '/':            { page: 'brief' },
+          '/heatmap':     { page: 'heatmap' },
+          '/radar':       { page: 'radar' },
+          '/signal-lab':  { page: 'signal-lab' },
+          '/momentum':    { tab: 'strategies' },
+          '/glossary':    { page: 'glossary' },
+          '/methodology': { page: 'methodology' },
+          '/analytics/methodology': { page: 'methodology' },
+          '/settings':    { page: 'settings' }
         };
+        Object.entries(TICKER_ROUTES).forEach(([key, route]) => { ROUTE_MAP[route] = { tab: key }; });
 
         let path = window.location.pathname;
         if (path.length > 1 && path.endsWith('/')) {
           path = path.slice(0, -1);
         }
 
-        let routeInfo = ROUTE_MAP[path];
-        if (!routeInfo && path.startsWith('/api/docs')) {
-          routeInfo = { utility: 'apidocs' };
-        }
+        let routeInfo = ROUTE_MAP[path] || {};
+        if (path.startsWith('/api/docs')) routeInfo = { page: 'apidocs' };
         const briefMatch = path.match(/^\/brief\/([^/]+)/);
-        if (briefMatch) routeInfo = { utility: 'brief' };
+        if (briefMatch) routeInfo = { tab: 'ticker-brief' };
+        const activeTab = routeInfo.tab;
+        const activePage = routeInfo.page;
 
-        const activePillar = routeInfo ? routeInfo.pillar : null;
-        const activeSub = routeInfo ? routeInfo.sub : null;
-        const activeUtility = routeInfo ? routeInfo.utility : null;
-
-        // Apply active styling to desktop navigation element
-        if (activePillar && PILLARS[activePillar]) {
-          const desktopEl = document.getElementById(PILLARS[activePillar].id);
-          if (desktopEl) {
-            desktopEl.classList.remove('text-zinc-500', 'dark:text-zinc-400', 'border-transparent');
-            desktopEl.classList.add('border-amber-500', 'text-amber-600', 'dark:text-amber-400');
-            // The section link stands for the current page only when no tab does.
-            if (!PILLARS[activePillar].children.length) desktopEl.ariaCurrent = 'page';
-          }
-        } else if (activeUtility) {
-          const desktopEl = document.getElementById('nav-' + activeUtility);
-          if (desktopEl) {
-            desktopEl.ariaCurrent = 'page';
-            if (activeUtility === 'settings') {
-              desktopEl.classList.remove('text-zinc-500', 'dark:text-zinc-400', 'border-zinc-200', 'dark:border-zinc-800');
-              desktopEl.classList.add('border-amber-500', 'text-amber-600', 'dark:text-amber-400', 'bg-amber-500/10');
-            } else {
-              desktopEl.classList.remove('text-zinc-500', 'dark:text-zinc-400', 'border-transparent');
-              desktopEl.classList.add('border-amber-500', 'text-amber-600', 'dark:text-amber-400');
-            }
-          }
+        // Top bar: a ticker page lights up "Ticker pages"; its tab is the current page.
+        const topEl = (activeTab || activePage) && document.getElementById('nav-' + (activeTab ? 'ticker' : activePage));
+        if (topEl) {
+          if (activePage) topEl.ariaCurrent = 'page';
+          topEl.classList.remove('text-zinc-500', 'dark:text-zinc-400', 'border-transparent', 'border-zinc-200', 'dark:border-zinc-800');
+          topEl.classList.add('border-amber-500', 'text-amber-600', 'dark:text-amber-400');
+          if (activePage === 'settings') topEl.classList.add('bg-amber-500/10');
         }
 
-        // Apply active styling to mobile navigation link
-        const mobileKey = activeSub || activeUtility;
-        if (mobileKey) {
-          const mobileEl = document.getElementById('mobile-nav-' + mobileKey);
-          if (mobileEl) {
-            mobileEl.classList.add('is-active');
-            mobileEl.ariaCurrent = 'page';
-          }
+        // Side menu
+        const menuEl = (activeTab || activePage) && document.getElementById('mobile-nav-' + (activeTab || activePage));
+        if (menuEl) {
+          menuEl.classList.add('is-active');
+          menuEl.ariaCurrent = 'page';
         }
 
         // Ticker binding is scoped to the browsing session, not the browser.
@@ -523,32 +495,27 @@
 
         const params = new URLSearchParams(window.location.search);
         const urlTicker = (params.get('ticker') || params.get('symbol') || '').trim();
-        const isUniverse = Boolean(routeInfo && routeInfo.universe);
         let ticker = (urlTicker || (briefMatch ? decodeURIComponent(briefMatch[1]) : '')).toUpperCase();
 
-        if (ticker) {
-          storeTicker(ticker);
-        } else if (isUniverse) {
-          // Links onward still carry the session's ticker.
+        if (!activeTab) {
+          // Market-wide and reference pages never bind a ticker, but links onward
+          // still carry the session's.
           ticker = readTicker();
-        } else if (ROUTE_MAP[path] && ROUTE_MAP[path].pillar) {
-          // A ticker-relevant route reached without one: rebind it to the session's
-          // ticker so switching views keeps its subject. These pages are rendered
-          // server-side from ?ticker=, so this has to be a redirect rather than a
-          // DOM update. It cannot loop -- the destination always carries the param.
-          const remembered = readTicker();
-          const effectiveTicker = remembered || (ROUTE_MAP[path].pillar === 'options' ? 'SPY' : null);
+        } else if (ticker) {
+          storeTicker(ticker);
+        } else {
+          // A ticker page reached without one: rebind it to the session's ticker so
+          // switching views keeps its subject. These pages are rendered server-side
+          // from ?ticker=, so this has to be a redirect rather than a DOM update. It
+          // cannot loop -- the destination always carries the param.
+          const effectiveTicker = readTicker() || (['stock', 'options'].includes(activeTab) ? 'SPY' : null);
           if (effectiveTicker) {
             const targetSearch = window.location.search;
-            const sep = targetSearch ? (targetSearch.includes('?') ? '&' : '?') : '?';
             window.location.replace(
-              path + targetSearch + sep + 'ticker=' + encodeURIComponent(effectiveTicker)
+              path + targetSearch + (targetSearch ? '&' : '?') + 'ticker=' + encodeURIComponent(effectiveTicker)
             );
             return;
           }
-        } else {
-          // Utility routes (/glossary, /settings, /api/docs) never bind a ticker.
-          return;
         }
 
         // The options-chain route already carries ?tab=chain, so the ticker has
@@ -556,62 +523,48 @@
         const withTicker = (route, t) =>
           t ? route + (route.includes('?') ? '&' : '?') + 'ticker=' + encodeURIComponent(t) : route;
 
-        // brand-link keeps its template href of '/' so the logo is the one control
-        // that clears the session ticker. Pillar links carry it; the logo drops it.
-        Object.values(PILLARS).forEach(pillar => {
-          const el = document.getElementById(pillar.id);
-          if (el) el.href = withTicker(pillar.defaultRoute, ticker);
+        // brand-link keeps its template href of '/' so home is what clears the session
+        // ticker. Ticker links carry it; home drops it.
+        const hrefs = {};
+        Object.entries(TICKER_ROUTES).forEach(([key, route]) => { hrefs[key] = withTicker(route, ticker); });
+        if (ticker) {
+          hrefs['ticker-brief'] = '/brief/' + encodeURIComponent(ticker);
+          const tickerNav = document.getElementById('nav-ticker');
+          if (tickerNav) tickerNav.href = hrefs.stock;
+          const menuTicker = document.getElementById('mobile-nav-ticker');
+          if (menuTicker) menuTicker.innerText = '· ' + ticker;
+        }
+        Object.entries(hrefs).forEach(([key, href]) => {
+          const el = document.getElementById('mobile-nav-' + key);
+          if (!el) return;
+          el.href = href;
+          el.style.display = '';
         });
 
-        // Child routes mapping for side menu links and section tabs
-        const childRoutes = {
-          stock:       '/stock',
-          news:        '/news',
-          live:        '/live',
-          heatmap:     '/heatmap',
-          options:     '/options',
-          analytics:   '/analytics',
-          positioning: '/positioning',
-          strategies:  '/strategies',
-          'ai-summary': '/ai-summary'
-        };
-
-        // Update mobile links with active ticker parameter
-        Object.entries(childRoutes).forEach(([key, route]) => {
-          const mobEl = document.getElementById('mobile-nav-' + key);
-          if (mobEl) mobEl.href = withTicker(route, ticker);
-        });
-
-        // Section tabs: only the active section's pages. Sections with a single page
-        // (Options) and utility routes have nothing to switch between, so no row.
-        // A ticker's brief is the hub for that ticker, so it lists every ticker page
-        // (the heatmap is market-wide).
+        // Ticker tabs: every ticker page shows the same full set, so the row never
+        // changes as you move through it. Market-wide pages have no row.
         const subNav = document.getElementById('ticker-sub-nav');
-        const visibleChildren = briefMatch ? Object.keys(childRoutes).filter(key => key !== 'heatmap')
-          : (activePillar && PILLARS[activePillar]) ? PILLARS[activePillar].children : [];
-        if (subNav && visibleChildren.length) {
-          subNav.classList.remove('hidden');
-          const showTicker = ticker && !isUniverse;
-          document.getElementById('sub-nav-ticker').innerText = showTicker ? ticker : '';
-          const pill = document.getElementById('sub-nav-ticker-pill');
-          pill.classList.toggle('hidden', !showTicker);
-          if (showTicker) pill.href = '/brief/' + encodeURIComponent(ticker);
-          if (briefMatch) document.getElementById('sub-nav-links-container').classList.add('sm:flex-wrap');
-
-          visibleChildren.forEach(childKey => {
-            const el = document.getElementById('sub-link-' + childKey);
-            if (!el) return;
-            if (childRoutes[childKey]) el.href = withTicker(childRoutes[childKey], ticker);
-            if (childKey === activeSub) {
-              el.className = "sub-nav-pill text-sm font-semibold px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950";
-              el.ariaCurrent = 'page';
-              // On phones the active tab can start off-screen; center it in the strip.
-              const strip = document.getElementById('sub-nav-links-container');
-              strip.scrollLeft = el.offsetLeft - strip.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2;
-            } else {
-              el.className = "sub-nav-pill text-sm font-medium px-3 py-1.5 rounded-lg text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors";
-            }
-          });
+        if (!subNav || !activeTab) return;
+        subNav.classList.remove('hidden');
+        if (ticker) {
+          const label = document.getElementById('sub-nav-ticker');
+          label.innerText = ticker;
+          label.classList.remove('hidden');
+        }
+        Object.entries(hrefs).forEach(([key, href]) => {
+          const el = document.getElementById('sub-link-' + key);
+          if (!el) return;
+          el.href = href;
+          el.className = key === activeTab
+            ? "sub-nav-pill text-sm font-semibold px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950"
+            : "sub-nav-pill text-sm font-medium px-3 py-1.5 rounded-lg text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors";
+        });
+        const current = document.getElementById('sub-link-' + activeTab);
+        if (current) {
+          current.ariaCurrent = 'page';
+          // On phones the active tab can start off-screen; center it in the strip.
+          const strip = document.getElementById('sub-nav-links-container');
+          strip.scrollLeft = current.offsetLeft - strip.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2;
         }
       })();
 
@@ -628,7 +581,7 @@
           path = path.slice(0, -1);
         }
 
-        const coreRoutes = ['/stock', '/news', '/live', '/heatmap', '/options', '/analytics', '/positioning', '/strategies', '/momentum', '/ai-summary'];
+        const coreRoutes = ['/stock', '/news', '/live', '/options', '/analytics', '/positioning', '/strategies', '/momentum', '/ai-summary'];
         let target = '/stock';
         if (coreRoutes.includes(path)) {
           target = path;
