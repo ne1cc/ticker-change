@@ -43,7 +43,7 @@ def inline_scripts() -> list:
 def nav_script() -> str:
     """The block that owns pillar state and ticker propagation."""
     for body in inline_scripts():
-        if "PILLARS" in body and "ROUTE_MAP" in body:
+        if "TICKER_ROUTES" in body and "ROUTE_MAP" in body:
             return body
     raise AssertionError("navigation block not found in base.html")
 
@@ -53,7 +53,7 @@ def nav_script() -> str:
 # recorded rather than followed, so the rebinding redirect is observable.
 DOM_STUB = """
 const makeEl = (id) => ({
-  id, href: '', className: '', innerText: '', value: '',
+  id, href: '', className: '', innerText: '', value: '', style: {},
   classList: { add(){}, remove(){}, toggle(){}, contains(){ return false; } },
 });
 const els = {};
@@ -74,11 +74,11 @@ const report = () => console.log(JSON.stringify({
   redirects,
   session: sessionStorage.store,
   brandHref: els['brand-link'] ? els['brand-link'].href : null,
-  analyticsHref: els['nav-analytics'] ? els['nav-analytics'].href : null,
+  analyticsHref: els['mobile-nav-analytics'] ? els['mobile-nav-analytics'].href : null,
+  tickerNavHref: els['nav-ticker'] ? els['nav-ticker'].href : null,
+  current: Object.values(els).filter(e => e.ariaCurrent === 'page').map(e => e.id),
   subLinkChainClass: els['sub-link-chain'] ? els['sub-link-chain'].className : null,
-  pillHref: els['sub-nav-ticker-pill'] ? els['sub-nav-ticker-pill'].href : null,
   tabs: Object.values(els).filter(e => e.id.startsWith('sub-link-') && e.href).map(e => e.href),
-  subLinkOptionsClass: els['sub-link-options'] ? els['sub-link-options'].className : null,
 }));
 """
 
@@ -137,40 +137,35 @@ class TestBaseInlineScripts(unittest.TestCase):
         proc = self._run_nav("/options", "?ticker=MU&tab=chain")
         self.assertEqual(0, proc.returncode, proc.stderr.strip()[:600])
 
-    def test_options_route_never_highlights_a_sub_nav_pill(self):
-        """Options collapsed to zero sub-nav pills: with Options Chain no
-        longer a peer destination (it's tab 0 of Options Terminal, not a
-        sibling page), the pillar's only remaining child would just point
-        back to the page you're already on -- dead weight, so it's dropped
-        entirely rather than shown as a single inert pill. Neither the bare
-        terminal view nor the ?tab=chain deep link should resolve to a
-        highlighted pill, since none exist for this pillar."""
-        for search in ("?ticker=MU", "?ticker=MU&tab=chain"):
-            st = self._state("/options", search)
-            self.assertNotIn("bg-amber-500", st["subLinkOptionsClass"] or "")
-            self.assertIsNone(st["subLinkChainClass"])
+    def test_every_ticker_page_shows_the_same_tabs(self):
+        """The row used to change from page to page, hiding most ticker pages."""
+        expected = {f"/{page}?ticker=MU" for page in ("stock", "news", "live", "options", "analytics",
+                                                      "positioning", "strategies", "ai-summary")}
+        expected.add("/brief/MU")
+        tab_of = {"/stock": "stock", "/news": "news", "/live": "live", "/options": "options",
+                  "/analytics": "analytics", "/positioning": "positioning",
+                  "/strategies": "strategies", "/momentum": "strategies", "/ai-summary": "ai-summary"}
+        for path, tab in tab_of.items():
+            st = self._state(path, "?ticker=MU")
+            self.assertEqual(expected, set(st["tabs"]), path)
+            self.assertEqual(sorted([f"sub-link-{tab}", f"mobile-nav-{tab}"]), sorted(st["current"]), path)
+        st = self._state("/brief/MU", "")
+        self.assertEqual(expected, set(st["tabs"]))
+        self.assertIn("sub-link-ticker-brief", st["current"])
 
-    def test_universe_screens_highlight_their_tab_without_rebinding(self):
-        """Radar and Signal Lab take no ticker: no redirect, but onward links keep it."""
-        for path in ("/radar", "/signal-lab"):
-            st = self._state(path, "", session={"active_ticker": "MU"})
-            self.assertEqual([], st["redirects"], path)
-            self.assertIn("ticker=MU", st["analyticsHref"], path)
+    def test_market_wide_pages_have_no_ticker_tabs(self):
+        """They never rebind to a ticker, but the way back to it is kept."""
+        for page in ("heatmap", "radar", "signal-lab"):
+            st = self._state("/" + page, "", session={"active_ticker": "MU"})
+            self.assertEqual([], st["redirects"], page)
+            self.assertEqual([], st["tabs"], page)
+            self.assertEqual("/stock?ticker=MU", st["tickerNavHref"], page)
+            self.assertIn(f"nav-{page}", st["current"], page)
 
     def test_brief_page_binds_its_ticker(self):
         st = self._state("/brief/MU", "")
         self.assertEqual("MU", st["session"].get("active_ticker"))
         self.assertIn("ticker=MU", st["analyticsHref"])
-
-    def test_brief_page_tabs_reach_every_ticker_page(self):
-        st = self._state("/brief/MU", "")
-        self.assertEqual(
-            [f"/{page}?ticker=MU" for page in ("stock", "news", "live", "options", "analytics",
-                                               "positioning", "strategies", "ai-summary")],
-            st["tabs"])
-
-    def test_ticker_pill_links_back_to_the_brief(self):
-        self.assertEqual("/brief/MU", self._state("/stock", "?ticker=MU")["pillHref"])
 
     def test_fresh_visitor_links_have_no_empty_ticker(self):
         st = self._state("/analytics", "")
@@ -225,6 +220,10 @@ class TestSessionScopedTickerBinding(unittest.TestCase):
         else in the nav."""
         st = self._state("/options", "")
         self.assertEqual(["/options?ticker=SPY"], st["redirects"])
+
+    def test_ticker_pages_link_defaults_to_spy_when_no_session(self):
+        """The top bar's "Ticker pages" link is a bare /stock until a ticker is chosen."""
+        self.assertEqual(["/stock?ticker=SPY"], self._state("/stock", "")["redirects"])
 
     def test_options_chain_route_defaults_to_spy_when_no_session(self):
         """Deep link /options?tab=chain without a session ticker rebinds to SPY."""

@@ -232,7 +232,7 @@ def test_side_menu_is_one_column_on_the_right(browsers, base_url, width):
         box = menu.bounding_box()
         assert abs(box["x"] + box["width"] - width) <= 1 and box["width"] <= 321, box
         lefts = page.evaluate("[...new Set([...document.querySelectorAll('.mobile-nav-link')]"
-                              ".map(e => Math.round(e.getBoundingClientRect().left)))]")
+                              ".filter(e => e.offsetParent).map(e => Math.round(e.getBoundingClientRect().left)))]")
         assert len(lefts) == 1, f"links start at {lefts}: not a single column"
         assert page.locator(".mobile-nav-link[aria-current=page]").inner_text() == "Radar"
         page.keyboard.press("Escape")
@@ -254,7 +254,7 @@ def test_top_bar_shows_every_section_on_laptops(browsers, base_url, width):
         page = ctx.new_page()
         page.goto(base_url + "/radar", wait_until="load")
         page.wait_for_function("getComputedStyle(document.querySelector('#nav-brief').parentElement).display === 'flex'")
-        for key in ("brief", "markets", "options", "analytics", "strategies"):
+        for key in ("brief", "heatmap", "radar", "signal-lab", "ticker"):
             assert page.locator(f"#nav-{key}").is_visible(), key
         tops = page.evaluate("[...document.querySelectorAll('body > nav a, body > nav button')]"
                              ".filter(e => e.offsetParent).map(e => e.getBoundingClientRect())"
@@ -262,6 +262,25 @@ def test_top_bar_shows_every_section_on_laptops(browsers, base_url, width):
         assert max(r for _, r, _ in tops) <= width and max(b for *_, b in tops) <= 65, tops
         page.evaluate("window.scrollTo(0, 400)")
         assert abs(page.locator("body > nav").bounding_box()["y"]) <= 1  # stays pinned
+    finally:
+        ctx.close()
+
+
+def test_ticker_tabs_stay_put_on_laptops(browsers, base_url):
+    """Same tabs, same places, one line, on every ticker page."""
+    ctx = browsers("chromium").new_context(viewport={"width": 1024, "height": 800})
+    try:
+        page = ctx.new_page()
+        rows = []
+        for route in ("/brief/AAA", "/stock?ticker=AAA", "/news?ticker=AAA"):
+            page.goto(base_url + route, wait_until="load")
+            page.wait_for_function("getComputedStyle(document.getElementById('sub-nav-links-container')).display === 'flex'")
+            strip = page.locator("#sub-nav-links-container")
+            assert strip.evaluate("e => e.scrollWidth <= e.clientWidth"), f"tabs cut off on {route}"
+            rows.append(strip.evaluate("e => [...e.children].map(a => [a.innerText, Math.round(a.getBoundingClientRect().top)])"))
+        tops = [top for _, top in rows[0]]
+        assert len(tops) == 9 and max(tops) - min(tops) <= 3, rows[0]  # one line
+        assert [n for n, _ in rows[0]] == [n for n, _ in rows[1]] == [n for n, _ in rows[2]]
     finally:
         ctx.close()
 
